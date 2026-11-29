@@ -121,6 +121,12 @@ paths:
   - 사유: clippy pedantic의 문서 주석 요구(missing_errors_doc·missing_panics_doc) 준수
   - 기재 대상: 역할, 입력값, 결과값, 오류·panic 조건, 사용 예
   - 기재 금지: 코드를 그대로 옮긴 설명, 바뀔 수 있는 결정·판단
+- Rust `unsafe` 허용 자리 한정
+  - 대상: OS API crate, OpenConnect 바인딩 crate, 앱 진입점의 내보낸 C 함수 2개
+  - 사유: OS·C 라이브러리 호출과 함수 이름 고정은 컴파일러 검사 불가
+  - 두 crate가 밖에 내주는 함수: safe 한정
+    - `unsafe`: crate 내부 한정
+  - 근거: 사용자 결정
 - C# 외부 공개 메서드의 null 인자 검사: 내부 입력 재검사 금지의 예외
   - 사유: .NET 분석기 CA1062 준수
 - C# 코드 규칙 기준: dotnet/docs `.editorconfig` C# 구역(c023f59), 전 규칙 경고 이상
