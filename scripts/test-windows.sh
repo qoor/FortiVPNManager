@@ -7,7 +7,7 @@
 # as a file too: sent on the ssh command line, a whole-workspace run passed the Windows limit on its
 # length. A run counts only if it reports every program; until then the new ones stay unrecorded, so
 # the next run starts them ahead again.
-# Usage: scripts/test-windows.sh [cargo test options, such as --package fvm-helper-core]
+# Usage: scripts/test-windows.sh [cargo test options, such as --package fvm-system-service]
 # It runs in this worktree's folder on the PC, kept current by sync-windows.sh, which this runs
 # first. Needs: rustup target x86_64-pc-windows-msvc, cargo-xwin, brew llvm, lld, mingw-w64,
 # autoconf, automake, libtool and pkgconf.
@@ -21,7 +21,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 cargo fmt --all --check
-cargo xwin clippy --workspace --exclude fvm-helper-macos --all-targets --target "$target" -- -D warnings
+cargo xwin clippy --workspace --all-targets --target "$target" -- -D warnings
 scripts/sync-windows.sh
 cargo xwin test --no-run --target "$target" --message-format=json-render-diagnostics "$@" >"$work/build.json"
 python3 -I - "$PWD" "$work/build.json" >"$work/tests" <<'EOF'
