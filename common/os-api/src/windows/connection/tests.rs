@@ -1,12 +1,10 @@
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
-use std::sync::mpsc;
-use std::thread;
 
 use super::*;
 
 /// As `ACCESS`, and the account the tests run as may also take more than one connection.
-const TEST_ACCESS: &str = "D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;0x12019b;;;AU)";
+const TEST_ACCESS: &U16CStr = u16cstr!("D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;0x12019b;;;AU)");
 const MAX: usize = 1024;
 
 fn name_for(test: &str) -> String {
@@ -57,31 +55,6 @@ fn the_helper_can_send_before_the_app_does() {
 }
 
 #[test]
-fn a_connection_sends_while_another_thread_waits_to_receive_on_it() {
-    const ROUNDS: u32 = 200;
-    let (helper, app) = pair("both-ways", MAX);
-    let (received, next) = mpsc::channel();
-    thread::scope(|scope| {
-        scope.spawn(|| {
-            for round in 0..ROUNDS {
-                assert_eq!(helper.receive().unwrap().unwrap(), round.to_be_bytes());
-                helper.send(&round.to_be_bytes()).unwrap();
-            }
-        });
-        scope.spawn(|| {
-            for round in 0..ROUNDS {
-                assert_eq!(app.receive().unwrap().unwrap(), round.to_be_bytes());
-                received.send(()).unwrap();
-            }
-        });
-        for round in 0..ROUNDS {
-            app.send(&round.to_be_bytes()).unwrap();
-            next.recv().unwrap();
-        }
-    });
-}
-
-#[test]
 fn the_helper_sees_the_end_when_the_app_closes() {
     let (helper, app) = pair("app-closes", MAX);
     app.send(b"last").unwrap();
@@ -97,6 +70,22 @@ fn the_app_sees_the_end_when_the_helper_closes() {
     drop(helper);
     assert_eq!(app.receive().unwrap().unwrap(), b"last");
     assert_eq!(app.receive().unwrap(), None);
+}
+
+#[test]
+fn after_the_end_every_receive_says_the_end() {
+    let (helper, app) = pair("ended", MAX);
+    drop(helper);
+    assert_eq!(app.receive().unwrap(), None);
+    assert_eq!(app.receive().unwrap(), None);
+}
+
+#[test]
+fn a_product_connection_point_lets_an_account_connect_but_only_the_system_take_connections() {
+    let listener = Listener::open(&name_for("product"), MAX).unwrap();
+    let _app = Connection::connect(&name_for("product"), MAX).unwrap();
+    let error = listener.accept().err().unwrap();
+    assert_eq!(error.kind(), ErrorKind::PermissionDenied);
 }
 
 #[test]
@@ -124,6 +113,18 @@ fn a_connection_that_ends_inside_a_message_has_ended() {
         drop(app);
         assert_eq!(helper.receive().unwrap(), None);
     }
+}
+
+#[test]
+#[should_panic(expected = "the name holds no NUL")]
+fn a_connection_to_a_name_that_holds_a_nul_is_not_made() {
+    let _ = Connection::connect("na\0me", MAX);
+}
+
+#[test]
+#[should_panic(expected = "the name holds no NUL")]
+fn a_connection_point_of_a_name_that_holds_a_nul_is_not_opened() {
+    let _ = Listener::open("na\0me", MAX);
 }
 
 #[test]

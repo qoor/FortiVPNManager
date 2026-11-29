@@ -6,13 +6,14 @@ use interprocess::os::windows::named_pipe::{
     pipe_mode,
 };
 use interprocess::os::windows::security_descriptor::SecurityDescriptor;
-use widestring::U16CString;
+use widestring::{U16CStr, u16cstr};
 
 /// Who may do what with a connection point, in SDDL: the system account anything, and every account
 /// signed in to this PC reading and writing, without opening a connection point of the same name.
-const ACCESS: &str = "D:P(A;;GA;;;SY)(A;;0x12019b;;;AU)";
+const ACCESS: &U16CStr = u16cstr!("D:P(A;;GA;;;SY)(A;;0x12019b;;;AU)");
 
 fn path_of(name: &str) -> String {
+    assert!(!name.contains('\0'), "the name holds no NUL");
     format!(r"\\.\pipe\{name}")
 }
 
@@ -30,17 +31,19 @@ impl Listener {
     ///
     /// Returns the error when the pipe cannot be created, as when one of that name is there
     /// already.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `name` holds a NUL.
     pub fn open(name: &str, max_message_bytes: usize) -> io::Result<Self> {
         Self::open_for(name, ACCESS, max_message_bytes)
     }
 
-    fn open_for(name: &str, access: &str, max_message_bytes: usize) -> io::Result<Self> {
-        let access = U16CString::from_str(access)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "the access holds a NUL"))?;
+    fn open_for(name: &str, access: &U16CStr, max_message_bytes: usize) -> io::Result<Self> {
         let pipe = PipeListenerOptions::new()
             .path(path_of(name).as_str())
             .mode(PipeMode::Bytes)
-            .security_descriptor(Some(SecurityDescriptor::deserialize(&access)?))
+            .security_descriptor(Some(SecurityDescriptor::deserialize(access)?))
             .create_duplex::<pipe_mode::Bytes>()?;
         Ok(Self {
             pipe,
@@ -75,6 +78,10 @@ impl Connection {
     /// # Errors
     ///
     /// Returns the error when the pipe cannot be opened, as when it is not there.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `name` holds a NUL.
     pub fn connect(name: &str, max_message_bytes: usize) -> io::Result<Self> {
         let stream = DuplexPipeStream::connect_by_path(path_of(name).as_str())?;
         Ok(Self::start(stream, max_message_bytes))
@@ -109,7 +116,8 @@ impl Connection {
         sender.write_all(&frame)
     }
 
-    /// Waits for the next message. `None` is the end of the connection.
+    /// Waits for the next message. `None` is the end of the connection, and stays the answer from
+    /// then on.
     ///
     /// # Errors
     ///
