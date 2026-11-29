@@ -1,7 +1,7 @@
 use std::fs;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::TryRecvError;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use super::*;
 
@@ -39,9 +39,16 @@ impl Drop for TestFolder {
 
 fn recorder(root: &Path) -> Recorder {
     Recorder {
-        folder: Some(LogFolder::new(root.to_owned())),
+        folder: LogFolder::new(root.to_owned()),
         subscriber: None,
     }
+}
+
+/// Has `log` put its lines about sessions into a new queue, and gives the other end of it.
+fn subscribe(log: &mut Recorder) -> Receiver<LogLine> {
+    let (queue, lines) = mpsc::channel();
+    log.subscribe::<LogLine>(queue);
+    lines
 }
 
 /// What the one log file under `root` holds.
@@ -141,7 +148,7 @@ fn the_subscriber_gets_the_lines_about_sessions_recorded_after_it_asked() {
     let root = TestFolder::new("subscriber");
     let mut log = recorder(&root);
     log.vpn(TIME, SessionId(7), LogLevel::Info, "before");
-    let lines = log.subscribe();
+    let lines = subscribe(&mut log);
     log.vpn(TIME, SessionId(7), LogLevel::Error, "a");
     log.helper(TIME + 1, None, LogLevel::Info, "about no session");
     log.system(TIME + 2, SystemLogLevel::Error, "for the OS log");
@@ -155,8 +162,8 @@ fn the_subscriber_gets_the_lines_about_sessions_recorded_after_it_asked() {
 fn a_new_subscriber_takes_the_place_of_the_one_before() {
     let root = TestFolder::new("replaced");
     let mut log = recorder(&root);
-    let first = log.subscribe();
-    let second = log.subscribe();
+    let first = subscribe(&mut log);
+    let second = subscribe(&mut log);
     log.vpn(TIME, SessionId(7), LogLevel::Info, "a");
     assert!(matches!(first.try_recv(), Err(TryRecvError::Disconnected)));
     assert_eq!(fields(&second.try_recv().unwrap()), (TIME, 7, 1, 1, "a"));
@@ -166,7 +173,7 @@ fn a_new_subscriber_takes_the_place_of_the_one_before() {
 fn a_subscriber_that_is_gone_does_not_stop_the_recording() {
     let root = TestFolder::new("gone");
     let mut log = recorder(&root);
-    drop(log.subscribe());
+    drop(subscribe(&mut log));
     log.vpn(TIME, SessionId(7), LogLevel::Info, "a");
     log.vpn(TIME, SessionId(7), LogLevel::Info, "b");
     assert_eq!(
@@ -174,15 +181,4 @@ fn a_subscriber_that_is_gone_does_not_stop_the_recording() {
         line(LogLevel::Info, LogSource::Vpn, Some(7), "a")
             + &line(LogLevel::Info, LogSource::Vpn, Some(7), "b")
     );
-}
-
-#[test]
-fn without_a_log_folder_the_subscriber_still_gets_the_lines() {
-    let mut log = Recorder {
-        folder: None,
-        subscriber: None,
-    };
-    let lines = log.subscribe();
-    log.vpn(TIME, SessionId(7), LogLevel::Info, "a");
-    assert_eq!(fields(&lines.try_recv().unwrap()), (TIME, 7, 1, 1, "a"));
 }

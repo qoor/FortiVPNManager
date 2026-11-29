@@ -65,6 +65,8 @@ name = "fvm-system-protocol"
 version = "0.0.0"
 dependencies = [
  "fvm-common-base",
+ "fvm-common-os-api",
+ "fvm-system-log",
 ]
 
 [[package]]

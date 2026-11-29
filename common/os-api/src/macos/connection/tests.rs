@@ -9,6 +9,11 @@ unsafe extern "C" {
     fn xpc_endpoint_create(connection: Object) -> Object;
 }
 
+// SAFETY: the declaration is that of <unistd.h>.
+unsafe extern "C" {
+    fn geteuid() -> u32;
+}
+
 const MAX: usize = 1024;
 
 /// A connection point without a name and a connection to it, as the system makes them for a
@@ -63,6 +68,15 @@ fn messages_arrive_in_the_order_they_were_sent() {
     for message in [&b"a"[..], b"b", b"c"] {
         assert_eq!(app.receive().unwrap().unwrap(), message);
     }
+}
+
+#[test]
+fn the_helper_is_told_the_user_the_app_runs_as() {
+    let (listener, app) = pair(MAX);
+    app.send(b"1").unwrap();
+    let helper = listener.accept().unwrap();
+    // SAFETY: the call takes nothing and only reads.
+    assert_eq!(helper.peer_user().unwrap(), unsafe { geteuid() });
 }
 
 #[test]

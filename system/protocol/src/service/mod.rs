@@ -1,6 +1,6 @@
 use std::sync::mpsc::Sender;
 
-use fvm_common_base::protocol::{AppRequest, AppResponse};
+use fvm_common_base::protocol::{AppRequest, AppResponse, LogLine};
 
 /// One request to the main service, with everything it takes to act on it.
 pub enum ServiceMessage {
@@ -10,6 +10,8 @@ pub enum ServiceMessage {
     AppDisconnected(AppId),
     /// The answer to an app's request.
     Replied(Requester, AppResponse),
+    /// A line about a session was recorded.
+    LogRecorded(LogLine),
     /// A connection reached its next stage.
     ConnectProgressed(ConnectProgress),
     /// A connection ended as up, failed or cancelled.
@@ -49,11 +51,25 @@ pub enum ServiceMessage {
     StopRequested,
 }
 
-/// What names one connected app in the Helper.
-pub struct AppId;
+impl From<LogLine> for ServiceMessage {
+    fn from(line: LogLine) -> Self {
+        Self::LogRecorded(line)
+    }
+}
 
-/// Who sent a request: the app, its user and the sequence number the app gave the request.
-pub struct Requester;
+/// What names one connected app in the Helper: the number of its connection, counted from the
+/// first one the Helper took.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AppId(pub u64);
+
+/// Who sent a request.
+pub struct Requester {
+    pub app: AppId,
+    /// The user the app runs as, as the OS names it on the connection.
+    pub user: u32,
+    /// The sequence number the app gave the request.
+    pub sequence: u64,
+}
 
 /// The stage a connection reached.
 pub struct ConnectProgress;

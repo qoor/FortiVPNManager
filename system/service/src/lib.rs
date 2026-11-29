@@ -27,7 +27,8 @@ impl VpnHelperService {
     /// Makes what the Helper needs before it can serve.
     pub fn init(&self) {
         todo!("get the Helper ready to serve");
-        // 1. Get the log manager ready.
+        // 1. Get the log manager ready, and have it put the lines about sessions into the
+        //    message queue.
         // 2. Create the features and have each make its own preparations.
         // 3. Run each feature on a thread of its own, except the app link manager.
         // 4. Ask the operation state manager what an earlier Helper left.
@@ -63,6 +64,7 @@ impl VpnHelperService {
         //
         // From the features:
         // - An answer to an app's request goes to the app link manager.
+        // - A recorded line about a session goes to the app link manager for the apps.
         // - The progress and the end of a connection or a replacement go to the app link
         //   manager for the apps.
         // - A session's tunnel settings go to the network manager, and what came of applying

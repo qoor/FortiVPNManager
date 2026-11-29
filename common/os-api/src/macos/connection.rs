@@ -31,6 +31,7 @@ unsafe extern "C" {
     fn xpc_connection_set_event_handler(connection: Object, handler: &DynBlock<dyn Fn(Object)>);
     fn xpc_connection_resume(connection: Object);
     fn xpc_connection_cancel(connection: Object);
+    fn xpc_connection_get_euid(connection: Object) -> u32;
     fn xpc_connection_send_message(connection: Object, message: Object);
     fn xpc_connection_send_barrier(connection: Object, barrier: &DynBlock<dyn Fn()>);
     fn xpc_dictionary_create(
@@ -274,6 +275,29 @@ impl Connection {
             xpc_release(dictionary);
         }
         Ok(())
+    }
+
+    /// Waits until what was sent has left for the other end.
+    pub fn flush(&self) {
+        let (left, wait) = mpsc::channel();
+        let barrier = RcBlock::new(move || {
+            let _ = left.send(());
+        });
+        // SAFETY: the connection is the one this holds a reference to, and XPC copies the block,
+        // which it runs once what was sent before has left.
+        unsafe { xpc_connection_send_barrier(self.xpc, &barrier) };
+        drop(barrier);
+        let _ = wait.recv();
+    }
+
+    /// The user the program at the other end runs as: the number of the user.
+    ///
+    /// # Errors
+    ///
+    /// Returns none.
+    pub fn peer_user(&self) -> io::Result<u32> {
+        // SAFETY: the connection is the one this holds a reference to.
+        Ok(unsafe { xpc_connection_get_euid(self.xpc) })
     }
 
     /// Waits for the next message. `None` is the end of the connection, and stays the answer from

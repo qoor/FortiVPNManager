@@ -1,6 +1,8 @@
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
 
+use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+
 use super::*;
 
 /// As `ACCESS`, and the account the tests run as may also take more than one connection.
@@ -52,6 +54,18 @@ fn the_helper_can_send_before_the_app_does() {
     let (helper, app) = pair("first", MAX);
     helper.send(b"change").unwrap();
     assert_eq!(app.receive().unwrap().unwrap(), b"change");
+}
+
+#[test]
+fn the_helper_is_told_the_session_the_app_runs_in() {
+    let (helper, _app) = pair("user", MAX);
+    let mut session = 0;
+    // SAFETY: `session` is a place to write to.
+    assert_ne!(
+        unsafe { ProcessIdToSessionId(std::process::id(), &raw mut session) },
+        0
+    );
+    assert_eq!(helper.peer_user().unwrap(), session);
 }
 
 #[test]
