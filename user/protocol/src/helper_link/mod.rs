@@ -61,8 +61,9 @@ impl HelperLinkManager {
         todo!("start the Helper service when it is not running, and connect to it");
         // 1. Ask the OS whether the Helper service runs, and start it when it does not.
         // 2. Open the connection to the Helper and start the thread that reads what it sends.
-        // 3. Negotiate with the Helper: each side checks the other, and the versions are
-        //    compared.
+        // 3. Negotiate with the Helper: send the range of protocol versions the app can speak. The
+        //    connection is up when the Helper's answer can be read and its version is in that
+        //    range; otherwise the connection is closed and the step has failed.
         //
         // A step that fails is reported with its name and the reason.
         // A Helper that waits for the user's approval is reported as waiting for it, and
@@ -71,8 +72,8 @@ impl HelperLinkManager {
 
     fn send(&self, _request: &AppRequest) {
         todo!("send the request to the Helper");
-        // The request goes out on the request channel with a number, and is kept under that
-        // number until its answer arrives.
+        // The request goes out on the request channel with a sequence number, and its kind is
+        // kept under that number until its answer arrives.
         // A request made while the Helper is not connected is reported back as unanswered.
     }
 
@@ -82,10 +83,11 @@ impl HelperLinkManager {
         // - It is reported to the main service.
         //
         // A message arrived, sorted by its channel:
-        // - An answer is matched to its request by the number and reported with that request.
+        // - An answer is matched to its request by the sequence number and reported.
         // - A state change is reported to the main service, as a change of the VPN connection
         //   state or of the exception routes' state.
         // - A log line is recorded through the log manager; it does not go to the main service.
+        // - A message that cannot be read is recorded in the log as an error and dropped.
         //
         // The connection closed:
         // - The requests still waiting for an answer are reported back as unanswered, and the

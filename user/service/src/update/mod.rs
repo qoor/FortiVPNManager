@@ -1,4 +1,4 @@
-use fvm_common_base::protocol::{AppRequest, AppResponse};
+use fvm_common_base::protocol::{AppResponse, RequestKind};
 use fvm_user_protocol::service::{AppState, ServiceClient, UpdateAction};
 
 /// One piece of work for the update manager.
@@ -8,9 +8,9 @@ pub enum UpdateWork {
     /// The Helper is connected.
     HelperConnected,
     /// The Helper's answer to a request this manager made.
-    HelperReplied(AppRequest, AppResponse),
-    /// A request this manager made that the Helper did not answer.
-    HelperUnanswered(AppRequest),
+    HelperReplied(AppResponse),
+    /// A request of this kind that this manager made and the Helper did not answer.
+    HelperUnanswered(RequestKind),
     /// The app state kept from the last run.
     AppStateLoaded(AppState),
     /// The connection ended.

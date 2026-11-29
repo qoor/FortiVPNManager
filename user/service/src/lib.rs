@@ -64,11 +64,11 @@ impl VpnAppService {
         //
         // Between the features:
         // - A request for the Helper goes to the Helper link manager.
-        // - The Helper's answer, or a request coming back unanswered, goes to the feature that
-        //   makes that kind of request: connecting, replacing, disconnecting, submitting an OTP,
-        //   listing the sessions and quitting to the VPN connection controller; preparing,
-        //   installing, reading and discarding an update to the update manager; the exception
-        //   rules to the config manager.
+        // - The Helper's answer, or the kind of a request that came back unanswered, goes to the
+        //   feature that makes that kind of request: connecting, replacing, disconnecting,
+        //   submitting an OTP, listing the sessions and quitting to the VPN connection controller;
+        //   preparing, installing, reading and discarding an update to the update manager; the
+        //   exception rules to the config manager.
         // - A change of the VPN connection state the Helper told of, and whether the Helper is
         //   connected, go to the VPN connection controller. That the Helper is connected also
         //   goes to the update manager.
