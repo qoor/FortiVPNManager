@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn the_helper_logs_are_under_the_data_of_programs() {
-    let folder = helper_logs().unwrap();
+    let folder = helper_logs();
     assert!(folder.is_absolute());
     assert!(folder.ends_with(r"FortiVPNManager\Logs"));
     assert_eq!(

@@ -62,10 +62,16 @@ paths:
 - 상대가 받지 않아 밀린 메시지가 있는 XPC 연결: send barrier 블록 미실행
   - 닫기를 barrier에 둔 연결: 상대가 받을 때까지 미종료
   - 닫은 쪽에 밀린 메시지와 연결 잔류
+- 끝난 XPC 연결과 보낸 메시지가 없는 XPC 연결: send barrier 블록 실행
 - XPC 응답과 Helper→앱 메시지(event·output) 사이 순서 미보장
 
 ## Windows
 - 시스템 계정 전용 권한의 named pipe: 다른 계정의 프로그램은 같은 이름의 연결 지점 추가 생성 불가
+- 연결 직후 끊은 클라이언트: interprocess의 접속 받기가 오류 없이 다음 연결 대기
+- named pipe의 flush: 상대가 보낸 내용을 다 읽을 때까지 대기
+  - flush 없이 닫은 named pipe: 상대가 읽지 않은 내용 폐기 가능
+  - 근거: interprocess 문서
+  - 실측 없음
 
 # 로그
 

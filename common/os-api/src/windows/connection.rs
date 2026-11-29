@@ -116,6 +116,32 @@ impl Connection {
         sender.write_all(&frame)
     }
 
+    /// Waits until the other end has taken what was sent.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a thread panicked while it sent here.
+    pub fn flush(&self) {
+        let sender = self.sender.lock().expect("no thread panicked in send");
+        let _ = sender.flush();
+    }
+
+    /// The user the program at the other end runs as: the number of its sign-in session.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error when the system does not say, as when the connection has ended.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a thread panicked while it sent here.
+    pub fn peer_user(&self) -> io::Result<u32> {
+        self.sender
+            .lock()
+            .expect("no thread panicked in send")
+            .peer_session_id()
+    }
+
     /// Waits for the next message. `None` is the end of the connection, and stays the answer from
     /// then on.
     ///

@@ -24,6 +24,7 @@ publish = false
 block2 = "0.6.2"
 fvm-common-base = { path = "common/base" }
 fvm-common-os-api = { path = "common/os-api" }
+fvm-system-log = { path = "system/log" }
 fvm-system-protocol = { path = "system/protocol" }
 fvm-user-protocol = { path = "user/protocol" }
 interprocess = "2.4"

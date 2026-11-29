@@ -271,6 +271,7 @@ pub struct AppQuitResponse {}
 pub enum StateChange {
     Vpn(VpnStateChange),
     ExceptionRoute(ExceptionRouteStateChange),
+    HelperStopping(HelperStopping),
 }
 
 /// A change of a VPN connection's state.
@@ -282,6 +283,11 @@ pub struct VpnStateChange {}
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExceptionRouteStateChange {}
+
+/// The Helper is stopping because it was asked to.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HelperStopping {}
 
 /// One message as it arrived on the OS connection, not read yet.
 pub struct ChannelMessage(pub Vec<u8>);

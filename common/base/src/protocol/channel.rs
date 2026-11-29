@@ -10,6 +10,7 @@ const LOG: u8 = 3;
 
 const VPN_STATE: u8 = 1;
 const EXCEPTION_ROUTE_STATE: u8 = 2;
+const HELPER_STOPPING: u8 = 3;
 
 #[derive(Serialize)]
 struct Outgoing<'a, B> {
@@ -126,6 +127,7 @@ impl HelperMessage {
         let kind = match change {
             StateChange::Vpn(_) => VPN_STATE,
             StateChange::ExceptionRoute(_) => EXCEPTION_ROUTE_STATE,
+            StateChange::HelperStopping(_) => HELPER_STOPPING,
         };
         encode(&Outgoing {
             channel: PROPAGATION,
@@ -186,6 +188,9 @@ impl HelperMessage {
             }
             (PROPAGATION, None, Some(EXCEPTION_ROUTE_STATE)) => Ok(Self::StateChange(
                 StateChange::ExceptionRoute(decode(body)?),
+            )),
+            (PROPAGATION, None, Some(HELPER_STOPPING)) => Ok(Self::StateChange(
+                StateChange::HelperStopping(decode(body)?),
             )),
             (LOG, None, None) => Ok(Self::Log(decode(body)?)),
             _ => Err(DecodeError),

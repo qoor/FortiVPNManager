@@ -1,11 +1,11 @@
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::path::PathBuf;
+use std::sync::mpsc::Sender;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fvm_common_base::log::{self, Entry, LogFolder};
 use fvm_common_base::protocol::{LogLevel, LogLine, LogSource, SessionId};
-use fvm_common_os_api::folders;
 use fvm_common_os_api::system_log::SystemLog;
 
 /// The level of a line in the OS log.
@@ -21,38 +21,25 @@ static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
 pub struct LogManager;
 
 impl LogManager {
-    /// Makes the logs ready for lines to be recorded, and starts the passes that delete the days
-    /// kept too long: one now and one after every `DISCARD_PERIOD`. The Helper calls it once. A
-    /// log folder whose place is not known does not stop the Helper.
+    /// Makes the logs ready for lines to be recorded in the log folder at `root`, and starts the
+    /// passes that delete the days kept too long: one now and one after every `DISCARD_PERIOD`.
+    /// The Helper calls it once.
     ///
     /// # Panics
     ///
     /// Panics if a thread panicked while it recorded.
-    pub fn init() {
-        let folder = match folders::helper_logs() {
-            Ok(root) => Some(LogFolder::new(root)),
-            Err(error) => {
-                system(
-                    SystemLogLevel::Error,
-                    &format!("the place of the log folder is not known: {error}"),
-                );
-                None
-            }
-        };
-        let kept = folder.is_some();
+    pub fn init(root: PathBuf) {
         *recorder() = Some(Recorder {
-            folder,
+            folder: LogFolder::new(root),
             subscriber: None,
         });
-        if kept {
-            thread::spawn(|| {
-                loop {
-                    let time = now();
-                    ready(&mut recorder()).discard_old(time);
-                    thread::sleep(DISCARD_PERIOD);
-                }
-            });
-        }
+        thread::spawn(|| {
+            loop {
+                let time = now();
+                ready(&mut recorder()).discard_old(time);
+                thread::sleep(DISCARD_PERIOD);
+            }
+        });
     }
 
     /// Records a line `OpenConnect` wrote for a session.
@@ -85,15 +72,14 @@ impl LogManager {
         }
     }
 
-    /// Gives the lines about sessions that are recorded from now on to the caller, in place of the
-    /// caller before.
+    /// Puts the lines about sessions that are recorded from now on into `queue`, in place of the
+    /// queue given before.
     ///
     /// # Panics
     ///
     /// Panics if the logs were not made ready, or a thread panicked while it recorded.
-    #[must_use]
-    pub fn subscribe() -> Receiver<LogLine> {
-        ready(&mut recorder()).subscribe()
+    pub fn subscribe<T: From<LogLine> + Send + 'static>(queue: Sender<T>) {
+        ready(&mut recorder()).subscribe(queue);
     }
 }
 
@@ -123,9 +109,21 @@ fn system(level: SystemLogLevel, text: &str) {
         .write(level, text);
 }
 
+/// A queue the lines about sessions are put into.
+trait Subscriber: Send {
+    /// Puts one line in, and says whether the queue is still there.
+    fn put(&self, line: LogLine) -> bool;
+}
+
+impl<T: From<LogLine> + Send> Subscriber for Sender<T> {
+    fn put(&self, line: LogLine) -> bool {
+        self.send(T::from(line)).is_ok()
+    }
+}
+
 struct Recorder {
-    folder: Option<LogFolder>,
-    subscriber: Option<Sender<LogLine>>,
+    folder: LogFolder,
+    subscriber: Option<Box<dyn Subscriber>>,
 }
 
 impl Recorder {
@@ -158,23 +156,17 @@ impl Recorder {
     }
 
     fn discard_old(&self, time: u64) {
-        if let Some(folder) = &self.folder {
-            folder.discard_old(time, &log::system_zone());
-        }
+        self.folder.discard_old(time, &log::system_zone());
     }
 
-    fn subscribe(&mut self) -> Receiver<LogLine> {
-        let (subscriber, lines) = mpsc::channel();
-        self.subscriber = Some(subscriber);
-        lines
+    fn subscribe<T: From<LogLine> + Send + 'static>(&mut self, queue: Sender<T>) {
+        self.subscriber = Some(Box::new(queue));
     }
 
     /// Writes the line to the log folder and hands a line about a session to the subscriber. A
     /// line that cannot be written is left out of the log folder.
     fn record(&mut self, entry: &Entry<'_>) {
-        if let Some(folder) = &mut self.folder {
-            let _ = folder.append(entry, &log::system_zone());
-        }
+        let _ = self.folder.append(entry, &log::system_zone());
         if let (Some(session), Some(subscriber)) = (entry.session, &self.subscriber) {
             let line = LogLine {
                 time: entry.time,
@@ -183,7 +175,7 @@ impl Recorder {
                 level: entry.level,
                 text: entry.text.to_owned(),
             };
-            if subscriber.send(line).is_err() {
+            if !subscriber.put(line) {
                 self.subscriber = None;
             }
         }
