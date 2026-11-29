@@ -89,17 +89,28 @@ pub struct TunnelRouteState;
 pub struct ExceptionRouteState;
 
 /// Puts messages into the main service's queue.
-pub struct ServiceClient;
+pub struct ServiceClient {
+    queue: Sender<ServiceMessage>,
+}
 
 impl ServiceClient {
     /// Creates a client of the main service's queue.
     #[must_use]
-    pub fn new(_queue: Sender<ServiceMessage>) -> Self {
-        todo!("keep the sending end of the main service's queue");
+    pub fn new(queue: Sender<ServiceMessage>) -> Self {
+        Self { queue }
     }
 
     /// Puts one message into the main service's queue.
-    pub fn push(&self, _message: ServiceMessage) {
-        todo!("put the message into the main service's queue");
+    ///
+    /// # Panics
+    ///
+    /// Panics if the main service's queue is gone.
+    pub fn push(&self, message: ServiceMessage) {
+        self.queue
+            .send(message)
+            .expect("the main service outlives its features");
     }
 }
+
+#[cfg(test)]
+mod tests;
