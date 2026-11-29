@@ -13,6 +13,10 @@ type Object = *mut c_void;
 const LISTENER: u64 = 1 << 0;
 const PRIVILEGED: u64 = 1 << 1;
 const MESSAGE: &CStr = c"message";
+/// How many messages a connection holds for `receive`, and how many connections a connection point
+/// holds for `accept`. With that many held, no more are taken from the system until one is handed
+/// on. The last of them is the one the handler waits to put into the queue.
+const HELD: usize = 8;
 
 // SAFETY: the declarations are those of <xpc/xpc.h>, with every XPC object as an untyped pointer.
 unsafe extern "C" {
@@ -28,6 +32,7 @@ unsafe extern "C" {
     fn xpc_connection_resume(connection: Object);
     fn xpc_connection_cancel(connection: Object);
     fn xpc_connection_send_message(connection: Object, message: Object);
+    fn xpc_connection_send_barrier(connection: Object, barrier: &DynBlock<dyn Fn()>);
     fn xpc_dictionary_create(
         keys: *const *const c_char,
         values: *const Object,
@@ -49,9 +54,8 @@ unsafe extern "C" {
     fn xpc_release(object: Object);
 }
 
-fn name_of(name: &str) -> io::Result<CString> {
-    CString::new(name)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "the name holds a NUL"))
+fn name_of(name: &str) -> CString {
+    CString::new(name).expect("the name holds no NUL")
 }
 
 enum Event {
@@ -78,25 +82,36 @@ impl Listener {
     ///
     /// # Errors
     ///
-    /// Returns the error when `name` holds a NUL. A name the system did not register for this
-    /// program shows as an error of [`accept`](Self::accept).
+    /// Returns none. A name the system did not register for this program shows as an error of
+    /// [`accept`](Self::accept).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `name` holds a NUL.
     pub fn open(name: &str, max_message_bytes: usize) -> io::Result<Self> {
-        let name = name_of(name)?;
-        // SAFETY: `name` is a C string that lives through the call, and no queue is given.
-        let listener =
-            unsafe { xpc_connection_create_mach_service(name.as_ptr(), ptr::null_mut(), LISTENER) };
-        Ok(Self::start(listener, max_message_bytes))
+        let name = name_of(name);
+        // SAFETY: `name` is a C string that lives through the call, and no queue is given. The
+        // connection made is new, and its one reference passes to the listener.
+        Ok(unsafe {
+            Self::start(
+                xpc_connection_create_mach_service(name.as_ptr(), ptr::null_mut(), LISTENER),
+                max_message_bytes,
+            )
+        })
     }
 
-    fn start(listener: Object, max_message_bytes: usize) -> Self {
-        let (sender, accepted) = mpsc::channel();
+    /// # Safety
+    ///
+    /// `listener` is a listener connection that was not resumed yet, and the caller's reference to
+    /// it passes to the result.
+    unsafe fn start(listener: Object, max_message_bytes: usize) -> Self {
+        let (sender, accepted) = mpsc::sync_channel(HELD - 1);
         let handler = RcBlock::new(move |event: Object| {
             // SAFETY: XPC hands the handler an object that lives through the call.
             let accepted = if unsafe { xpc_get_type(event) } == &raw const _xpc_type_connection {
-                // SAFETY: the event is a connection. The reference taken here keeps it after the
-                // call, and the `Connection` gives the reference up.
-                let connection = unsafe { xpc_retain(event) };
-                Some(Connection::start(connection, max_message_bytes))
+                // SAFETY: the event is a connection that was not resumed yet. The reference taken
+                // here keeps it after the call and passes to the `Connection`.
+                Some(unsafe { Connection::start(xpc_retain(event), max_message_bytes) })
             } else {
                 None
             };
@@ -146,10 +161,16 @@ impl Drop for Listener {
 }
 
 /// One connection between an app and the Helper, over which whole messages go both ways.
+/// Dropping it closes the connection once the other end has taken what was sent.
 pub struct Connection {
     xpc: Object,
-    events: Mutex<Receiver<Event>>,
+    arrived: Mutex<Arrived>,
     closed: Arc<AtomicBool>,
+}
+
+struct Arrived {
+    events: Receiver<Event>,
+    ended: bool,
 }
 
 // SAFETY: XPC lets a connection be used from any thread, and the queue of what arrived is read
@@ -167,18 +188,29 @@ impl Connection {
     ///
     /// # Errors
     ///
-    /// Returns the error when `name` holds a NUL.
+    /// Returns none.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `name` holds a NUL.
     pub fn connect(name: &str, max_message_bytes: usize) -> io::Result<Self> {
-        let name = name_of(name)?;
-        // SAFETY: `name` is a C string that lives through the call, and no queue is given.
-        let connection = unsafe {
-            xpc_connection_create_mach_service(name.as_ptr(), ptr::null_mut(), PRIVILEGED)
-        };
-        Ok(Self::start(connection, max_message_bytes))
+        let name = name_of(name);
+        // SAFETY: `name` is a C string that lives through the call, and no queue is given. The
+        // connection made is new, and its one reference passes to the result.
+        Ok(unsafe {
+            Self::start(
+                xpc_connection_create_mach_service(name.as_ptr(), ptr::null_mut(), PRIVILEGED),
+                max_message_bytes,
+            )
+        })
     }
 
-    fn start(connection: Object, max_message_bytes: usize) -> Self {
-        let (sender, events) = mpsc::channel();
+    /// # Safety
+    ///
+    /// `connection` is a connection that was not resumed yet, and the caller's reference to it
+    /// passes to the result.
+    unsafe fn start(connection: Object, max_message_bytes: usize) -> Self {
+        let (sender, events) = mpsc::sync_channel(HELD - 1);
         let closed = Arc::new(AtomicBool::new(false));
         let seen_closed = Arc::clone(&closed);
         let handler = RcBlock::new(move |event: Object| {
@@ -210,12 +242,16 @@ impl Connection {
         }
         Self {
             xpc: connection,
-            events: Mutex::new(events),
+            arrived: Mutex::new(Arrived {
+                events,
+                ended: false,
+            }),
             closed,
         }
     }
 
-    /// Sends one message.
+    /// Sends one message. A connection that holds as many messages as it takes, with none of them
+    /// received, sends nothing more until one is received.
     ///
     /// # Errors
     ///
@@ -240,7 +276,8 @@ impl Connection {
         Ok(())
     }
 
-    /// Waits for the next message. `None` is the end of the connection.
+    /// Waits for the next message. `None` is the end of the connection, and stays the answer from
+    /// then on.
     ///
     /// # Errors
     ///
@@ -251,25 +288,42 @@ impl Connection {
     ///
     /// Panics if a thread panicked while it waited here.
     pub fn receive(&self) -> io::Result<Option<Vec<u8>>> {
-        let events = self.events.lock().expect("no thread panicked in receive");
-        match events.recv() {
-            Ok(Event::Message(message)) => Ok(Some(message)),
-            Ok(Event::Unreadable) => Err(io::Error::new(
+        let mut arrived = self.arrived.lock().expect("no thread panicked in receive");
+        if arrived.ended {
+            return Ok(None);
+        }
+        let event = arrived
+            .events
+            .recv()
+            .expect("the end of the connection arrives last");
+        match event {
+            Event::Message(message) => Ok(Some(message)),
+            Event::Unreadable => Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "what arrived is not a message the connection takes",
             )),
-            Ok(Event::Closed) | Err(_) => Ok(None),
+            Event::Closed => {
+                arrived.ended = true;
+                Ok(None)
+            }
         }
     }
 }
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        // SAFETY: the connection is the one this holds a reference to, which is given up once.
-        unsafe {
-            xpc_connection_cancel(self.xpc);
-            xpc_release(self.xpc);
-        }
+        let connection = self.xpc;
+        let close = RcBlock::new(move || {
+            // SAFETY: the reference the `Connection` held passed to this block, which gives it up
+            // once; nothing else uses the pointer after the `Connection` is gone.
+            unsafe {
+                xpc_connection_cancel(connection);
+                xpc_release(connection);
+            }
+        });
+        // SAFETY: the connection is the one this holds a reference to, and XPC copies the block,
+        // which it runs once what was sent before has left.
+        unsafe { xpc_connection_send_barrier(self.xpc, &close) };
     }
 }
 
