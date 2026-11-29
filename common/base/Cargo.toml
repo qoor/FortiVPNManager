@@ -3,5 +3,9 @@ name = "fvm-common-base"
 edition.workspace = true
 publish.workspace = true
 
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
 [lints]
 workspace = true
