@@ -1,4 +1,4 @@
-use fvm_common_base::protocol::{AppRequest, AppResponse, VpnStateChange};
+use fvm_common_base::protocol::{AppResponse, RequestKind, VpnStateChange};
 use fvm_user_protocol::service::{
     AccountState, AppState, ConnectionAction, HelperStartFailure, IdleState, Otp, OtpFailure,
     ScheduleState, ServiceClient, Settings, SleepState, VpnAccount,
@@ -18,9 +18,9 @@ pub enum ControlWork {
     /// The Helper waits for the user's approval in the system settings.
     HelperApprovalNeeded,
     /// The Helper's answer to a request this controller made.
-    HelperReplied(AppRequest, AppResponse),
-    /// A request this controller made that the Helper did not answer.
-    HelperUnanswered(AppRequest),
+    HelperReplied(AppResponse),
+    /// A request of this kind that this controller made and the Helper did not answer.
+    HelperUnanswered(RequestKind),
     /// A change of the VPN connection state the Helper told of.
     HelperVpnStateChanged(VpnStateChange),
     VpnAccountReady(VpnAccount),

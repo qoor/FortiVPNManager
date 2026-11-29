@@ -52,7 +52,7 @@ pub enum ServiceMessage {
 /// What names one connected app in the Helper.
 pub struct AppId;
 
-/// Who sent a request: the app, its user and the number the app gave the request.
+/// Who sent a request: the app, its user and the sequence number the app gave the request.
 pub struct Requester;
 
 /// The stage a connection reached.

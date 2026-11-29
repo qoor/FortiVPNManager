@@ -1,4 +1,4 @@
-use fvm_common_base::protocol::{AppRequest, AppResponse};
+use fvm_common_base::protocol::{AppResponse, RequestKind};
 use fvm_user_protocol::service::{AppState, ConfigAction, ServiceClient, SettingChange};
 
 /// One piece of work for the config manager.
@@ -10,9 +10,9 @@ pub enum ConfigWork {
     /// The settings file changed on disk.
     FileChanged,
     /// The Helper's answer to a request this manager made.
-    HelperReplied(AppRequest, AppResponse),
-    /// A request this manager made that the Helper did not answer.
-    HelperUnanswered(AppRequest),
+    HelperReplied(AppResponse),
+    /// A request of this kind that this manager made and the Helper did not answer.
+    HelperUnanswered(RequestKind),
     Stop,
 }
 
@@ -48,10 +48,8 @@ impl ConfigManager {
                 ConfigWork::User(ConfigAction::LoadExisting) => self.load_existing(),
                 ConfigWork::SaveAppState(state) => self.save_app_state(&state),
                 ConfigWork::FileChanged => self.load(),
-                ConfigWork::HelperReplied(request, response) => {
-                    self.take_reply(&request, &response);
-                }
-                ConfigWork::HelperUnanswered(request) => self.take_unanswered(&request),
+                ConfigWork::HelperReplied(response) => self.take_reply(&response),
+                ConfigWork::HelperUnanswered(kind) => self.take_unanswered(kind),
                 ConfigWork::Stop => break,
             }
         }
@@ -98,12 +96,12 @@ impl ConfigManager {
         todo!("start watching config.yaml for changes made outside the app");
     }
 
-    fn take_reply(&self, _request: &AppRequest, _response: &AppResponse) {
+    fn take_reply(&self, _response: &AppResponse) {
         todo!("take in the Helper's answer to a request this manager made");
         // An exception rule the Helper refused is reported as a problem in the settings.
     }
 
-    fn take_unanswered(&self, _request: &AppRequest) {
+    fn take_unanswered(&self, _kind: RequestKind) {
         todo!("take in that the Helper did not answer a request this manager made");
     }
 }

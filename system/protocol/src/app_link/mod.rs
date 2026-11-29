@@ -72,8 +72,8 @@ impl AppLinkManager {
 
     fn respond(&self, _requester: &Requester, _response: &AppResponse) {
         todo!("send the answer to the app that asked");
-        // The answer goes out on the request channel with the number the app gave its request,
-        // in the order answers become ready.
+        // The answer goes out on the request channel with the sequence number the app gave its
+        // request, in the order answers become ready.
         // An answer for an app that is no longer connected is dropped.
     }
 
@@ -87,14 +87,16 @@ impl AppLinkManager {
     fn handle(&self, _event: &ChannelEvent) {
         todo!("handle what the channel reader saw");
         // An app connected:
-        // - The two sides negotiate, and a peer that is not this product's app is refused.
+        // - Its first message is the negotiation request. When the Helper's protocol version is in
+        //   the range the app sent, the Helper answers with its version; otherwise, or when the
+        //   message cannot be read, the connection is closed without an answer.
         //
         // A message arrived:
-        // - The message is decoded and sorted by its channel.
-        // - A request whose form or values are wrong is answered with an error and goes no further.
-        // - The version check is answered here.
+        // - A message that cannot be read is recorded in the log as an error and dropped; the
+        //   connection stays.
+        // - A request whose values are wrong is answered with a refusal and goes no further.
         // - Any other request is reported to the main service, with the app and the user it came
-        //   from and the number the app gave it.
+        //   from and the sequence number the app gave it.
         //
         // An app's connection closed:
         // - The app is forgotten and the closing is reported to the main service.

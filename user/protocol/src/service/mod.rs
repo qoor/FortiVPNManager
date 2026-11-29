@@ -1,7 +1,7 @@
 use std::sync::mpsc::Sender;
 
 use fvm_common_base::protocol::{
-    AppRequest, AppResponse, ExceptionRouteStateChange, VpnStateChange,
+    AppRequest, AppResponse, ExceptionRouteStateChange, RequestKind, VpnStateChange,
 };
 
 /// One request to the main service, with everything it takes to act on it.
@@ -18,10 +18,11 @@ pub enum ServiceMessage {
     HelperStartFailed(HelperStartFailure),
     /// The Helper waits for the user's approval in the system settings.
     HelperApprovalNeeded,
-    /// The Helper answered a request; the request comes with its answer.
-    HelperReplied(AppRequest, AppResponse),
-    /// A request could not be sent to the Helper, or the connection closed before its answer.
-    HelperUnanswered(AppRequest),
+    /// The Helper answered a request.
+    HelperReplied(AppResponse),
+    /// A request of this kind could not be sent to the Helper, or the connection closed before its
+    /// answer.
+    HelperUnanswered(RequestKind),
     /// The Helper told of a change of the VPN connection state.
     HelperVpnStateChanged(VpnStateChange),
     /// The Helper told of a change of the exception routes' state.
