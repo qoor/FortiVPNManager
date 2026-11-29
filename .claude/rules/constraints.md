@@ -67,6 +67,16 @@ paths:
 ## Windows
 - 시스템 계정 전용 권한의 named pipe: 다른 계정의 프로그램은 같은 이름의 연결 지점 추가 생성 불가
 
+# 로그
+
+## macOS
+- OS 로그 기록: C·Objective-C 파일 없이 os_log_create와 _os_log_impl 직접 호출로 가능
+
+## Windows
+- %ProgramData% 아래 폴더: 일반 사용자의 하위 파일·폴더 생성 가능
+- junction 생성: 관리자 권한 불필요
+- Rust 표준 라이브러리의 폴더 판별: junction은 폴더에서 제외
+
 # 예외 규칙
 
 ## macOS

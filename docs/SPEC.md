@@ -219,12 +219,13 @@
 - 제공 기능: 3.10 업데이트, 4.1 보안
 
 ### 2.2.7 로그 관리
-- 설명: Helper 로그의 형식, 쓰기, 회전
+- 설명: Helper 로그의 형식, 쓰기, 보관
 - 역할
   - VPN 세션 로그 줄 기록
   - Helper 로그 줄 기록
   - OS 로그 기록
   - 앱으로 보낼 로그 줄 제공
+  - 보관 기간이 지난 로그 삭제
 - 제공 기능: 3.6 저장·기록
 
 ## 2.3 OpenConnect 라이브러리
@@ -288,7 +289,10 @@
 ## 3.6 저장·기록
 - 로그 pane과 로그 파일: openconnect 메시지(정보·오류 수준)와 앱·Helper 설명 줄, 시도마다 구분
 - Helper 로그 파일: openconnect 메시지와 Helper 설명 줄, 앱 연결 여부와 관계없이 기록
-- 시도에 속한 줄: 10자리 세션 ID로 시작, Helper 로그의 실행 줄에도 같은 ID
+  - 줄 구성: 시각, 수준, 출처, 세션 ID, 내용
+  - 세션의 첫 줄: 앞에 빈 줄 두 개
+  - OS 로그에 남기는 줄: Helper 로그 파일에도 기록
+- 시도에 속한 줄: 10자리 세션 ID 포함, Helper 로그의 실행 줄에도 같은 ID
 - 실행마다 첫 줄에 OpenConnect 라이브러리 버전
 - [모두 복사]: 로그 파일과 같은 형식, [지우기]: 화면만 비움
 - 로그인 시 열기: 설치 후 첫 실행 때 한 번 켜기, 이후 사용자 선택 유지
@@ -394,6 +398,7 @@
 ## 4.3 파일 권한
 - config.yaml·app_state.json·로그 파일: macOS 0600(config.yaml이 0600이 아니면 경고), Windows 사용자 profile 기본 권한
 - 세션 비밀값 파일(Windows): 관리자(SYSTEM) 전용 폴더, 세션 종료 시 삭제
+- Helper 로그 폴더: 별도 접근 제한 없이 OS 기본 권한
 - helper_state.json: Helper 전용 폴더
 
 ## 4.4 config.yaml
@@ -420,7 +425,12 @@
   - 내용: 세션 기록, 터널 네트워크 설정 기록, 예외 route 기록
   - 읽지 못한 기록: 그 기록만 건너뛰고 나머지 사용
 - 앱 로그 파일: 하나의 파일, 크기 초과 시 회전
-- Helper 로그 파일: 시스템 경로, 크기 초과 시 회전
+- Helper 로그 파일: 일자별 폴더와 시간별 파일
+  - macOS 위치: /Library/Logs/FortiVPNManager
+  - Windows 위치: %ProgramData%\FortiVPNManager\Logs
+  - 파일 구분 기준: 현지 시각
+  - 보관: 6개월
+  - 크기 제한 없음
 
 ## 4.6 서버
 - VPN 세션: Helper 비정상 종료로 logout하지 못한 세션은 다음 Helper 시작 때 logout 요청

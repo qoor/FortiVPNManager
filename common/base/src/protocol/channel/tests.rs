@@ -2,12 +2,16 @@ use super::*;
 use crate::protocol::{
     AppQuitRequest, AppQuitResponse, ConnectRequest, ConnectResponse, DisconnectRequest,
     DisconnectResponse, ExceptionRouteStateChange, ExceptionRulesReadRequest,
-    ExceptionRulesReadResponse, ExceptionRulesWriteRequest, ExceptionRulesWriteResponse,
-    OtpSubmission, OtpSubmissionResponse, PreparedUpdateDiscardRequest,
+    ExceptionRulesReadResponse, ExceptionRulesWriteRequest, ExceptionRulesWriteResponse, LogLevel,
+    LogSource, OtpSubmission, OtpSubmissionResponse, PreparedUpdateDiscardRequest,
     PreparedUpdateDiscardResponse, PreparedUpdateReadRequest, PreparedUpdateReadResponse,
-    RefreshRequest, RefreshResponse, SessionListRequest, SessionListResponse, UpdateInstallRequest,
-    UpdateInstallResponse, UpdatePrepareRequest, UpdatePrepareResponse, VpnStateChange,
+    RefreshRequest, RefreshResponse, SessionId, SessionListRequest, SessionListResponse,
+    UpdateInstallRequest, UpdateInstallResponse, UpdatePrepareRequest, UpdatePrepareResponse,
+    VpnStateChange,
 };
+
+const LINE: &str =
+    r#"{"time":1795943405161,"session":1795943400,"source":1,"level":1,"text":"Connected"}"#;
 
 fn requests() -> Vec<AppRequest> {
     vec![
@@ -136,10 +140,55 @@ fn the_state_changes_of_version_1_have_their_fixed_forms() {
 
 #[test]
 fn a_recorded_line_of_version_1_has_its_fixed_form() {
-    let form = br#"{"channel":3,"body":{}}"#;
-    assert_eq!(HelperMessage::encode_log(&LogLine {}), form);
-    let read = HelperMessage::decode(form).unwrap();
-    assert_eq!(sent_again(&read), form);
+    let form = format!(r#"{{"channel":3,"body":{LINE}}}"#);
+    let line = LogLine {
+        time: 1_795_943_405_161,
+        session: SessionId(1_795_943_400),
+        source: LogSource::Vpn,
+        level: LogLevel::Info,
+        text: "Connected".to_owned(),
+    };
+    assert_eq!(HelperMessage::encode_log(&line), form.as_bytes());
+    for form in [
+        form,
+        r#"{"channel":3,"body":{"time":0,"session":0,"source":2,"level":2,"text":""}}"#.to_owned(),
+    ] {
+        let read = HelperMessage::decode(form.as_bytes()).unwrap();
+        assert_eq!(sent_again(&read), form.as_bytes());
+    }
+}
+
+#[test]
+fn a_recorded_line_the_helper_may_not_send_is_refused() {
+    for message in [
+        r#"{"channel":3}"#.to_owned(),
+        format!(r#"{{"channel":3,"kind":1,"body":{LINE}}}"#),
+        format!(r#"{{"channel":3,"sequence":1,"body":{LINE}}}"#),
+        format!(r#"{{"channel":3,"sequence":null,"body":{LINE}}}"#),
+        format!(r#"{{"channel":3,"kind":null,"body":{LINE}}}"#),
+        format!(r#"{{"channel":3,"body":{LINE},"later":1}}"#),
+    ] {
+        assert!(
+            HelperMessage::decode(message.as_bytes()).is_err(),
+            "{message}"
+        );
+    }
+    for (valid, changed) in [
+        (r#""source":1"#, r#""source":0"#),
+        (r#""source":1"#, r#""source":3"#),
+        (r#""level":1"#, r#""level":0"#),
+        (r#""level":1"#, r#""level":3"#),
+        (r#""time":1795943405161"#, r#""time":-1"#),
+        (r#""session":1795943400"#, r#""session":"1795943400""#),
+        (r#","text":"Connected""#, ""),
+        (r#""text":"Connected""#, r#""text":"Connected","later":1"#),
+    ] {
+        let message = format!(r#"{{"channel":3,"body":{}}}"#, LINE.replace(valid, changed));
+        assert!(
+            HelperMessage::decode(message.as_bytes()).is_err(),
+            "{message}"
+        );
+    }
 }
 
 #[test]
@@ -180,12 +229,6 @@ fn what_the_helper_may_not_send_is_refused() {
         br#"{"channel":2,"kind":3,"body":{}}"#,
         br#"{"channel":2,"sequence":1,"kind":1,"body":{}}"#,
         br#"{"channel":2,"sequence":null,"kind":1,"body":{}}"#,
-        br#"{"channel":3,"kind":1,"body":{}}"#,
-        br#"{"channel":3,"sequence":1,"body":{}}"#,
-        br#"{"channel":3,"sequence":null,"body":{}}"#,
-        br#"{"channel":3,"kind":null,"body":{}}"#,
-        br#"{"channel":3}"#,
-        br#"{"channel":3,"body":{},"later":1}"#,
     ] {
         assert!(HelperMessage::decode(bytes).is_err());
     }
@@ -203,7 +246,7 @@ fn a_message_whose_values_have_no_names_is_refused() {
     for bytes in [
         &br#"{"channel":2,"kind":1,"body":[]}"#[..],
         br#"{"channel":2,"kind":2,"body":[]}"#,
-        br#"{"channel":3,"body":[]}"#,
+        br#"{"channel":3,"body":[1795943405161,1795943400,1,1,"Connected"]}"#,
     ] {
         assert!(HelperMessage::decode(bytes).is_err());
     }
@@ -225,7 +268,6 @@ fn a_body_that_holds_a_field_that_is_not_known_is_refused() {
     for bytes in [
         &br#"{"channel":2,"kind":1,"body":{"later":1}}"#[..],
         br#"{"channel":2,"kind":2,"body":{"later":1}}"#,
-        br#"{"channel":3,"body":{"later":1}}"#,
     ] {
         assert!(HelperMessage::decode(bytes).is_err());
     }

@@ -104,7 +104,7 @@ Helper   main 진입 (system/helper)
 | 연결 관리 | `connection` | VPN 연결 관리 | `vpn` | VPN 멀티 세션 관리 기능, VPN 세션 연결 관리 기능 |
 | 연결 관리 | `connection` | 네트워크 관리 | `network` | VPN 터널 설정 기능, 예외 경로 관리 기능, 네트워크 상태 관리 기능 |
 | 프로토콜 관리 | `protocol` | 앱 연동 관리 | `app_link` | 앱 요청 채널 관리 기능, Helper 전파 채널 관리 기능, Helper 로그 채널 관리 기능, 앱 요청 분석 기능 |
-| 묶음 밖 | `log` | 로그 관리 | `lib.rs` | VPN 로그 기록 기능, Helper 로그 기록 기능, 시스템 로그 기록 기능 |
+| 묶음 밖 | `log` | 로그 관리 | `lib.rs` | VPN 로그 기록 기능, Helper 로그 기록 기능, 시스템 로그 기록 기능, 로그 보관 기능 |
 
 - 진입점: `helper`
 - 메인 서비스 메시지: `protocol`의 `service` 모듈
@@ -151,6 +151,7 @@ Helper   main 진입 (system/helper)
 | 공용 기반 | `base` | `constants` | 공유 상수 |
 | 공용 기반 | `base` | `validation` | 유효성 검사 |
 | 공용 기반 | `base` | `protocol` | 앱과 Helper 사이 통신 메시지 구조 |
+| 공용 기반 | `base` | `log` | 로그 폴더 구조 |
 | OS API | `os-api` | `macos` | macOS API |
 | OS API | `os-api` | `windows` | Windows API |
 
@@ -207,6 +208,7 @@ system/                          시스템 영역 (Helper 서비스)
       lib.rs                       VPN 로그 기록 기능
                                    Helper 로그 기록 기능
                                    시스템 로그 기록 기능
+                                   로그 보관 기능
   openconnect/                   OpenConnect 바인딩
 
 user/                            사용자 영역 (앱)
@@ -278,6 +280,7 @@ common/                          공용
       constants/mod.rs           공유 상수
       validation/mod.rs          유효성 검사
       protocol/mod.rs            통신 메시지 구조
+      log/mod.rs                 로그 폴더 구조
   os-api/                        OS API
     src/
       lib.rs
