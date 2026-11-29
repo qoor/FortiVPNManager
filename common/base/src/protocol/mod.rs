@@ -2,10 +2,22 @@ pub mod channel;
 pub mod encoding;
 pub mod negotiation;
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
-/// What names one VPN session to the app, the Helper and the logs.
-pub struct SessionId;
+use self::encoding::DecodeError;
+
+/// What names one VPN session to the app, the Helper and the logs: a number, written as ten digits.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SessionId(pub u64);
+
+impl fmt::Display for SessionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:010}", self.0)
+    }
+}
 
 /// The kinds of request, each with the number it has in a message. An answer has the kind of the
 /// request it answers.
@@ -274,7 +286,69 @@ pub struct ExceptionRouteStateChange {}
 /// One message as it arrived on the OS connection, not read yet.
 pub struct ChannelMessage(pub Vec<u8>);
 
-/// One recorded line, as the Helper sends it to the apps on the log channel.
+/// One recorded line about a session, as the Helper sends it to the apps on the log channel.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct LogLine {}
+pub struct LogLine {
+    /// When the line was recorded, in milliseconds since the start of 1970.
+    pub time: u64,
+    pub session: SessionId,
+    pub source: LogSource,
+    pub level: LogLevel,
+    pub text: String,
+}
+
+/// Who wrote a recorded line, with the number it has in a message.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum LogSource {
+    /// `OpenConnect`.
+    Vpn = 1,
+    Helper = 2,
+}
+
+impl From<LogSource> for u8 {
+    fn from(source: LogSource) -> Self {
+        source as Self
+    }
+}
+
+impl TryFrom<u8> for LogSource {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Vpn),
+            2 => Ok(Self::Helper),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// How serious a recorded line is, with the number it has in a message.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum LogLevel {
+    Info = 1,
+    Error = 2,
+}
+
+impl From<LogLevel> for u8 {
+    fn from(level: LogLevel) -> Self {
+        level as Self
+    }
+}
+
+impl TryFrom<u8> for LogLevel {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Info),
+            2 => Ok(Self::Error),
+            _ => Err(DecodeError),
+        }
+    }
+}

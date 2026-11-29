@@ -9,6 +9,7 @@ block2.workspace = true
 [target.'cfg(windows)'.dependencies]
 interprocess.workspace = true
 widestring.workspace = true
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_EventLog"] }
 
 [lints]
 workspace = true

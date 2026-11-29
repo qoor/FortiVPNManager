@@ -23,12 +23,15 @@ publish = false
 [workspace.dependencies]
 block2 = "0.6.2"
 fvm-common-base = { path = "common/base" }
+fvm-common-os-api = { path = "common/os-api" }
 fvm-system-protocol = { path = "system/protocol" }
 fvm-user-protocol = { path = "user/protocol" }
 interprocess = "2.4"
+jiff = { version = "0.2.41", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 widestring = "1"
+windows-sys = "0.61"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

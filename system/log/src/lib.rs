@@ -1,61 +1,194 @@
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use fvm_common_base::protocol::{LogLine, SessionId};
-
-/// The level `OpenConnect` gave a line.
-pub enum VpnLogLevel {
-    Info,
-    Error,
-}
+use fvm_common_base::log::{self, Entry, LogFolder};
+use fvm_common_base::protocol::{LogLevel, LogLine, LogSource, SessionId};
+use fvm_common_os_api::folders;
+use fvm_common_os_api::system_log::SystemLog;
 
 /// The level of a line in the OS log.
-pub enum SystemLogLevel {
-    Info,
-    Notice,
-    Error,
-    Fault,
-}
+pub use fvm_common_os_api::system_log::Level as SystemLogLevel;
+
+/// The time between two passes that delete the days kept too long.
+const DISCARD_PERIOD: Duration = Duration::from_hours(24);
+
+static SYSTEM: LazyLock<Mutex<SystemLog>> = LazyLock::new(|| Mutex::new(SystemLog::helper()));
+static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
 
 /// The Helper's logs. Every feature records through it; it does not depend on the main service.
 pub struct LogManager;
 
 impl LogManager {
-    /// Makes what the logs need before a line can be recorded. The Helper calls it once.
+    /// Makes the logs ready for lines to be recorded, and starts the passes that delete the days
+    /// kept too long: one now and one after every `DISCARD_PERIOD`. The Helper calls it once. A
+    /// log folder whose place is not known does not stop the Helper.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a thread panicked while it recorded.
     pub fn init() {
-        todo!("get the Helper's logs ready");
-        // 1. Open the Helper's log file, starting a new one when it is over its size.
-        // 2. Connect to the OS log.
-        //
-        // A log file that cannot be opened does not stop the Helper.
+        let folder = match folders::helper_logs() {
+            Ok(root) => Some(LogFolder::new(root)),
+            Err(error) => {
+                system(
+                    SystemLogLevel::Error,
+                    &format!("the place of the log folder is not known: {error}"),
+                );
+                None
+            }
+        };
+        let kept = folder.is_some();
+        *recorder() = Some(Recorder {
+            folder,
+            subscriber: None,
+        });
+        if kept {
+            thread::spawn(|| {
+                loop {
+                    let time = now();
+                    ready(&mut recorder()).discard_old(time);
+                    thread::sleep(DISCARD_PERIOD);
+                }
+            });
+        }
     }
 
     /// Records a line `OpenConnect` wrote for a session.
-    pub fn record_vpn(_session: SessionId, _level: VpnLogLevel, _text: &str) {
-        todo!("record a line OpenConnect wrote");
-        // 1. Put the time and the session ID before the text, which stays as OpenConnect wrote it.
-        // 2. Write the line to the Helper's log file.
-        // 3. Hand the line to the subscriber, when there is one.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the logs were not made ready, or a thread panicked while it recorded.
+    pub fn record_vpn(session: SessionId, level: LogLevel, text: &str) {
+        ready(&mut recorder()).vpn(now(), session, level, text);
     }
 
-    /// Records a line the Helper writes about a session.
-    pub fn record_helper(_session: SessionId, _text: &str) {
-        todo!("record a line the Helper writes about a session");
-        // 1. Put the time and the session ID before the text.
-        // 2. Write the line to the Helper's log file.
-        // 3. Hand the line to the subscriber, when there is one.
+    /// Records a line the Helper writes, about a session or about itself.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the logs were not made ready, or a thread panicked while it recorded.
+    pub fn record_helper(session: Option<SessionId>, level: LogLevel, text: &str) {
+        ready(&mut recorder()).helper(now(), session, level, text);
     }
 
-    /// Records a line in the OS log.
-    pub fn record_system(_level: SystemLogLevel, _text: &str) {
-        todo!("record a line in the OS log");
-        // The line goes to the unified log on macOS and to the event log on Windows.
+    /// Records a line in the OS log, and in the log folder once the logs are made ready.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a thread panicked while it recorded.
+    pub fn record_system(level: SystemLogLevel, text: &str) {
+        system(level, text);
+        if let Some(recorder) = recorder().as_mut() {
+            recorder.system(now(), level, text);
+        }
     }
 
-    /// Gives the lines recorded from now on to the caller.
+    /// Gives the lines about sessions that are recorded from now on to the caller, in place of the
+    /// caller before.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the logs were not made ready, or a thread panicked while it recorded.
     #[must_use]
     pub fn subscribe() -> Receiver<LogLine> {
-        todo!("give the lines recorded from now on to the caller");
-        // The app link manager subscribes, to send the lines to the apps.
-        // Lines recorded while nobody subscribes are in the Helper's log file only.
+        ready(&mut recorder()).subscribe()
     }
 }
+
+fn recorder() -> MutexGuard<'static, Option<Recorder>> {
+    RECORDER
+        .lock()
+        .expect("no thread panicked while it recorded")
+}
+
+fn ready(recorder: &mut Option<Recorder>) -> &mut Recorder {
+    recorder
+        .as_mut()
+        .expect("the logs are made ready before a line is recorded")
+}
+
+fn now() -> u64 {
+    let since_1970 = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("the clock is past 1970");
+    u64::try_from(since_1970.as_millis()).expect("the time fits in milliseconds")
+}
+
+fn system(level: SystemLogLevel, text: &str) {
+    SYSTEM
+        .lock()
+        .expect("no thread panicked while it wrote to the OS log")
+        .write(level, text);
+}
+
+struct Recorder {
+    folder: Option<LogFolder>,
+    subscriber: Option<Sender<LogLine>>,
+}
+
+impl Recorder {
+    fn vpn(&mut self, time: u64, session: SessionId, level: LogLevel, text: &str) {
+        self.record(&Entry {
+            time,
+            level,
+            source: LogSource::Vpn,
+            session: Some(session),
+            text,
+        });
+    }
+
+    fn helper(&mut self, time: u64, session: Option<SessionId>, level: LogLevel, text: &str) {
+        self.record(&Entry {
+            time,
+            level,
+            source: LogSource::Helper,
+            session,
+            text,
+        });
+    }
+
+    fn system(&mut self, time: u64, level: SystemLogLevel, text: &str) {
+        let level = match level {
+            SystemLogLevel::Info | SystemLogLevel::Notice => LogLevel::Info,
+            SystemLogLevel::Error | SystemLogLevel::Fault => LogLevel::Error,
+        };
+        self.helper(time, None, level, text);
+    }
+
+    fn discard_old(&self, time: u64) {
+        if let Some(folder) = &self.folder {
+            folder.discard_old(time, &log::system_zone());
+        }
+    }
+
+    fn subscribe(&mut self) -> Receiver<LogLine> {
+        let (subscriber, lines) = mpsc::channel();
+        self.subscriber = Some(subscriber);
+        lines
+    }
+
+    /// Writes the line to the log folder and hands a line about a session to the subscriber. A
+    /// line that cannot be written is left out of the log folder.
+    fn record(&mut self, entry: &Entry<'_>) {
+        if let Some(folder) = &mut self.folder {
+            let _ = folder.append(entry, &log::system_zone());
+        }
+        if let (Some(session), Some(subscriber)) = (entry.session, &self.subscriber) {
+            let line = LogLine {
+                time: entry.time,
+                session,
+                source: entry.source,
+                level: entry.level,
+                text: entry.text.to_owned(),
+            };
+            if subscriber.send(line).is_err() {
+                self.subscriber = None;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
