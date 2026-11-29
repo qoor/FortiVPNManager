@@ -1,3 +1,5 @@
+pub mod negotiation;
+
 /// What names one VPN session to the app, the Helper and the logs.
 pub struct SessionId;
 
