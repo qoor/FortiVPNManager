@@ -83,6 +83,21 @@ paths:
 - junction 생성: 관리자 권한 불필요
 - Rust 표준 라이브러리의 폴더 판별: junction은 폴더에서 제외
 
+# 비밀값 저장소
+- 세션 기록 크기: 467바이트
+  - 실측: main 버전 Helper의 회사 VPN 서버 세션 하나
+
+## Windows
+- Credential Manager의 동작 계정
+  - SYSTEM 계정: 쓰기·목록·읽기·삭제 동작
+    - 실측: SYSTEM 계정 예약 작업
+    - 설치본 Helper에서의 실측 없음
+  - SSH 세션: 목록 조회 실패
+    - 실측: 오류 1312
+- Credential Manager 항목 크기 상한: 2560바이트
+  - 실측: 2560바이트 저장 성공
+  - 실측: 2561바이트 저장 실패, 오류 1783
+
 # 예외 규칙
 
 ## macOS

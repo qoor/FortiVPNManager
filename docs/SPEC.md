@@ -393,15 +393,22 @@
 
 ## 4.2 비밀값
 - 비밀번호, OTP, token, client secret, VPN 세션 cookie: 명령줄 인자·파일·환경 변수·로그 기록 금지(아래 보관 위치 제외), 비밀번호·OTP는 앱–Helper 연결로만 Helper에 전달
-- 보관: VPN 비밀번호와 Google 인증 정보는 OS 비밀값 저장소, VPN 세션 cookie는 연결 중 Helper 비밀값 저장소(macOS System Keychain, Windows Helper 서비스 계정 기준 DPAPI 암호화 파일)·세션 종료 시 삭제, access token은 메모리 한정
+- 보관
+  - VPN 비밀번호, Google 인증 정보: OS 비밀값 저장소
+  - VPN 세션 cookie: 연결 중 Helper 비밀값 저장소
+    - macOS: System Keychain
+    - Windows: Helper 서비스 계정의 Credential Manager
+    - 세션 종료 시 삭제
+  - access token: 메모리 한정
 - 로그: openconnect 메시지는 세션 ID 뒤에 그대로 기록, 앱·Helper 설명 줄에는 비밀값과 설정 내용 미기록
 - Google 계정 연결: 이 기기 안에서만 응답 수신, 조건이 맞지 않는 token 철회, 연결 해제 시 token 삭제와 철회 요청
 
 ## 4.3 파일 권한
 - config.yaml·app_state.json·로그 파일: macOS 0600(config.yaml이 0600이 아니면 경고), Windows 사용자 profile 기본 권한
-- 세션 비밀값 파일(Windows): 관리자(SYSTEM) 전용 폴더, 세션 종료 시 삭제
 - Helper 로그 폴더: 별도 접근 제한 없이 OS 기본 권한
-- helper_state.json: Helper 전용 폴더
+- helper_state.json
+  - macOS: root 전용 폴더
+  - Windows: 별도 접근 제한 없이 OS 기본 권한
 
 ## 4.4 config.yaml
 - 두 OS 공용 형식, 앱이 쓰는 설명 주석도 두 OS 동일
@@ -416,7 +423,10 @@
 - 예외 규칙 목록: 설정창과 config.yaml로만 지정
 
 ## 4.5 저장 데이터
-- app_state.json·helper_state.json·비밀값 저장소 항목(Helper 세션 비밀값 포함)·로그 파일·앱–Helper 버전 확인: 이전·다음 빌드가 서로 읽을 수 있는 형식 유지
+- 저장 데이터 형식: 이전·다음 빌드가 서로 읽을 수 있는 형식 유지
+  - 대상: app_state.json, helper_state.json, 비밀값 저장소 항목, Helper 세션 기록, 로그 파일, 앱–Helper 버전 확인
+  - 적용 시작: 새 구조의 첫 릴리스
+  - 그 전 릴리스의 데이터: 읽기·이전·보완 처리 없음
 - app_state.json
   - 파일 읽기 실패: 빈 상태로 시작
   - 알 수 없거나 잘못된 값: 그 값만 없는 것으로 처리
@@ -424,8 +434,15 @@
   - 업데이트 값: 설치 목표 버전
   - 업데이트 값: 업데이트 전 연결 여부
 - helper_state.json
-  - 내용: 세션 기록, 터널 네트워크 설정 기록, 예외 route 기록
+  - 내용: 터널 네트워크 설정 기록, 예외 route 기록
+  - macOS 위치: /var/run/com.qoor.FortiVPNManager.Helper
+  - Windows 위치: %ProgramData%\FortiVPNManager
   - 읽지 못한 기록: 그 기록만 건너뛰고 나머지 사용
+  - 파일 읽기 실패: 기록 없음으로 처리
+  - 읽지 못한 기록: 다음 저장·삭제 때 파일에서 제거
+- 세션 기록
+  - 위치: Helper 비밀값 저장소
+  - 읽지 못한 기록: 삭제
 - 앱 로그 파일: 하나의 파일, 크기 초과 시 회전
 - Helper 로그 파일: 일자별 폴더와 시간별 파일
   - macOS 위치: /Library/Logs/FortiVPNManager

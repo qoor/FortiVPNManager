@@ -1,6 +1,7 @@
 use std::sync::mpsc::Sender;
 
-use fvm_common_base::protocol::{AppRequest, AppResponse, LogLine};
+use fvm_common_base::protocol::{AppRequest, AppResponse, LogLine, SessionId};
+use serde::{Deserialize, Serialize};
 
 /// One request to the main service, with everything it takes to act on it.
 pub enum ServiceMessage {
@@ -81,7 +82,10 @@ pub struct ConnectOutcome;
 pub struct RefreshOutcome;
 
 /// What a later Helper needs to log a session out of the server.
-pub struct SessionRecord;
+#[derive(Serialize, Deserialize)]
+pub struct SessionRecord {
+    pub session: SessionId,
+}
 
 /// The session that ended and why.
 pub struct SessionEnd;
@@ -93,10 +97,14 @@ pub struct TunnelSetup;
 pub struct TunnelSetupOutcome;
 
 /// What it takes to undo the tunnel settings applied for a session.
-pub struct TunnelSettingsRecord;
+#[derive(Serialize, Deserialize)]
+pub struct TunnelSettingsRecord {
+    pub session: SessionId,
+}
 
 /// The exception routes the Helper has put in the system.
-pub struct ExceptionRoutesRecord;
+#[derive(Serialize, Deserialize)]
+pub struct ExceptionRoutesRecord {}
 
 /// Whether traffic for the VPN's networks goes through a session's tunnel.
 pub struct TunnelRouteState;

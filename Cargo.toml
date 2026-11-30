@@ -29,6 +29,7 @@ fvm-system-protocol = { path = "system/protocol" }
 fvm-user-protocol = { path = "user/protocol" }
 interprocess = "2.4"
 jiff = { version = "0.2.41", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+security-framework = "3.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 widestring = "1"
