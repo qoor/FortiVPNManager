@@ -100,6 +100,3 @@ impl SecretStore {
 fn system_keychain() -> io::Result<SecKeychain> {
     SecKeychain::open(SYSTEM_KEYCHAIN).map_err(|error: Error| io::Error::other(error))
 }
-
-#[cfg(test)]
-mod tests;

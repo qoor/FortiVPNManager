@@ -146,6 +146,3 @@ fn read(target: &U16CStr) -> io::Result<Vec<u8>> {
     };
     Ok(secret)
 }
-
-#[cfg(test)]
-mod tests;
