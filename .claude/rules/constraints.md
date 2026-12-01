@@ -9,6 +9,9 @@ paths:
 
 # 연결 관리
 - 같은 계정의 동시 세션 허용
+- getaddrinfo: 마지막 라벨이 숫자인 이름을 IPv4 주소로 해석
+  - 예: 10.1.2, 0x7f000001
+  - 근거: RFC 3696 2절, 실측 없음
 - 회사 VPN 서버: 분할 터널 한정
   - IPv6 주소·route 미제공
   - DNS 서버 미제공
@@ -32,17 +35,35 @@ paths:
   - 회사 VPN 서버: 끊긴 세션의 재접속 거부
     - 서버 응답: "reconnect-after-drop is not allowed"
   - 결과: 세션 종료 후 앱의 새 로그인으로 복구
+  - 재접속 시간 0초 설정에서도 재접속 1회 시도
+    - 근거: openconnect 소스(ssl.c), 실측 없음
 - logout
   - logout 요청의 응답은 가짜 cookie에도 같아 성공 여부 판단 불가
   - 세션 정보 요청 응답으로 판단 가능: 터널이 열린 세션 403, 끝난 세션 302
   - 시간 제한 부재
     - 통신이 끊긴 동안 계속 대기
     - 실측(macOS): 통신 복구 후 약 24초 뒤 완료
+  - 취소 명령: logout 후 종료
+  - detach 명령: logout 없이 종료
+  - 근거: openconnect 소스(mainloop.c), 실측 없음
 - 라이브러리
   - 스크립트 없이 연 터널 장치 미닫힘
+    - 대상: macOS
+    - Windows Wintun 어댑터: 라이브러리가 닫음
+      - 근거: openconnect 소스(tun-win32.c), 실측 없음
   - 본문 잘림 + TLS 종료 시 무한 반복·취소 무시
   - 재연결 전 VPN 서버 route 갱신 불가
   - 비정상 종료 시 대기 패킷 미해제
+  - 터널 준비 처리가 장치를 열지 못한 경우: 라이브러리가 스크립트 없이 직접 장치 열기 시도
+    - macOS: 그 장치 미닫힘
+    - 근거: openconnect 소스(mainloop.c, tun.c), 실측 없음
+- fortinet 프로토콜
+  - 분할 대역 제공 시: netmask 미제공
+  - 분할 대역 미제공 시: netmask 0.0.0.0
+    - 뜻: 전체 터널
+  - 로그인 양식 이름: _login
+  - OTP 양식 이름: _challenge
+  - 근거: openconnect 소스(fortinet.c), 실측 없음
 
 ## Windows
 - 프로세스 강제 종료

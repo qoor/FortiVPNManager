@@ -7,6 +7,7 @@ publish.workspace = true
 fvm-common-base.workspace = true
 fvm-common-os-api.workspace = true
 fvm-system-log.workspace = true
+fvm-system-openconnect.workspace = true
 fvm-system-protocol.workspace = true
 
 [lints]

@@ -2,7 +2,8 @@ use std::net::Ipv4Addr;
 use std::sync::mpsc::Sender;
 
 use fvm_common_base::protocol::{
-    AppRequest, AppResponse, ExceptionRouteStateChange, Ipv4Network, LogLine, SessionId,
+    AppRequest, AppResponse, ConnectResult, ExceptionRouteStateChange, Ipv4Network, LogLine,
+    SessionEndFacts, SessionId, SessionStage, TunnelSetupStep,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -73,17 +74,29 @@ pub struct Requester {
 }
 
 /// The stage a connection reached.
-pub struct ConnectProgress;
+pub struct ConnectProgress {
+    pub session: SessionId,
+    pub stage: SessionStage,
+}
 
-/// How a connection ended, with the tunnel address or the reason.
-pub struct ConnectOutcome;
+/// How a connection asked for with a connect request ended, with its tunnel when it connected.
+pub struct ConnectOutcome {
+    pub session: SessionId,
+    pub result: ConnectResult,
+}
 
-/// How a replacement ended, with the reason when it did not happen.
-pub struct RefreshOutcome;
+/// How a connection asked for with a refresh request ended, with its tunnel when it connected.
+pub struct RefreshOutcome {
+    pub session: SessionId,
+    /// The session the new one was to take the place of.
+    pub replaced: SessionId,
+    pub result: ConnectResult,
+}
 
-/// The session that ended.
+/// The session that ended, with what the Helper saw of how it ended.
 pub struct SessionEnd {
     pub session: SessionId,
+    pub facts: SessionEndFacts,
 }
 
 /// The tunnel settings the gateway gave a session.
@@ -126,20 +139,6 @@ pub struct TunnelSetupOutcome {
 pub struct TunnelSetupFailure {
     pub step: TunnelSetupStep,
     pub error: String,
-}
-
-/// A step of applying tunnel settings.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum TunnelSetupStep {
-    /// Reading the network the device is on.
-    Network,
-    /// Giving the tunnel device its address and MTU.
-    Device,
-    /// Adding the routes that go around the tunnel.
-    ExceptionRoutes,
-    /// Adding the routes that go through the tunnel.
-    TunnelRoutes,
-    Dns,
 }
 
 /// What it takes to undo the tunnel settings applied for a session. The routes and the address on

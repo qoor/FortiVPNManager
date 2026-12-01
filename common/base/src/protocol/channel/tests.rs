@@ -2,25 +2,55 @@ use std::net::Ipv4Addr;
 
 use super::*;
 use crate::protocol::{
-    AppQuitRequest, AppQuitResponse, ConnectRequest, ConnectResponse, DeviceNetwork,
-    DisconnectRequest, DisconnectResponse, ExceptionRouteStateChange, ExceptionRulesReadRequest,
-    ExceptionRulesReadResponse, ExceptionRulesWriteRequest, ExceptionRulesWriteResponse,
-    HelperStopping, Ipv4Network, LogLevel, LogSource, OtpSubmission, OtpSubmissionResponse,
-    PreparedUpdateDiscardRequest, PreparedUpdateDiscardResponse, PreparedUpdateReadRequest,
-    PreparedUpdateReadResponse, RefreshRequest, RefreshResponse, RuleList, RuleProblem,
-    RuleRefusal, SessionId, SessionListRequest, SessionListResponse, UpdateInstallRequest,
-    UpdateInstallResponse, UpdatePrepareRequest, UpdatePrepareResponse, VpnStateChange,
+    AppQuitRequest, AppQuitResponse, ConnectRequest, ConnectResponse, ConnectedTunnel,
+    DeviceNetwork, DisconnectRequest, DisconnectResponse, ExceptionRouteStateChange,
+    ExceptionRulesReadRequest, ExceptionRulesReadResponse, ExceptionRulesWriteRequest,
+    ExceptionRulesWriteResponse, HelperStopping, Ipv4Network, ListedSession, LogLevel, LogSource,
+    OtpSubmission, OtpSubmissionResponse, PreparedUpdateDiscardRequest,
+    PreparedUpdateDiscardResponse, PreparedUpdateReadRequest, PreparedUpdateReadResponse,
+    RefreshRequest, RefreshResponse, RefusalReason, RequestValue, RuleList, RuleProblem,
+    RuleRefusal, SessionId, SessionListRequest, SessionListResponse, SessionSettings, SessionStage,
+    SessionState, UpdateInstallRequest, UpdateInstallResponse, UpdatePrepareRequest,
+    UpdatePrepareResponse, VpnChange, VpnRefusal, VpnStateChange,
 };
+
+const SETTINGS: &str = r#"{"host":"vpn.example.com","port":443,"realm":null,"username":"alice","password":"password","certificates":["pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A="],"dtls":false}"#;
 
 const LINE: &str =
     r#"{"time":1795943405161,"session":1795943400,"source":1,"level":1,"text":"Connected"}"#;
 
+fn settings() -> SessionSettings {
+    SessionSettings {
+        host: "vpn.example.com".to_owned(),
+        port: 443,
+        realm: None,
+        username: "alice".to_owned(),
+        password: "password".to_owned(),
+        certificates: vec!["pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A=".to_owned()],
+        dtls: false,
+    }
+}
+
 fn requests() -> Vec<AppRequest> {
     vec![
-        AppRequest::Connect(ConnectRequest {}),
-        AppRequest::Refresh(RefreshRequest {}),
-        AppRequest::Disconnect(DisconnectRequest {}),
-        AppRequest::SubmitOtp(OtpSubmission {}),
+        AppRequest::Connect(ConnectRequest {
+            settings: settings(),
+        }),
+        AppRequest::Refresh(RefreshRequest {
+            replacing: SessionId(288_936_000),
+            settings: SessionSettings {
+                realm: Some("staff".to_owned()),
+                dtls: true,
+                ..settings()
+            },
+        }),
+        AppRequest::Disconnect(DisconnectRequest {
+            session: SessionId(288_936_000),
+        }),
+        AppRequest::SubmitOtp(OtpSubmission {
+            session: SessionId(288_936_001),
+            otp: "123456".to_owned(),
+        }),
         AppRequest::ListSessions(SessionListRequest {}),
         AppRequest::ReadExceptionRules(ExceptionRulesReadRequest {}),
         AppRequest::WriteExceptionRules(ExceptionRulesWriteRequest {
@@ -37,11 +67,43 @@ fn requests() -> Vec<AppRequest> {
 
 fn responses() -> Vec<AppResponse> {
     vec![
-        AppResponse::Connect(ConnectResponse {}),
-        AppResponse::Refresh(RefreshResponse {}),
-        AppResponse::Disconnect(DisconnectResponse {}),
-        AppResponse::SubmitOtp(OtpSubmissionResponse {}),
-        AppResponse::ListSessions(SessionListResponse {}),
+        AppResponse::Connect(ConnectResponse {
+            session: Some(SessionId(288_936_001)),
+            refusal: None,
+        }),
+        AppResponse::Refresh(RefreshResponse {
+            session: None,
+            refusal: Some(VpnRefusal {
+                reason: RefusalReason::InvalidValue,
+                value: Some(RequestValue::Certificate),
+                index: Some(1),
+            }),
+        }),
+        AppResponse::Disconnect(DisconnectResponse { refusal: None }),
+        AppResponse::SubmitOtp(OtpSubmissionResponse {
+            refusal: Some(VpnRefusal {
+                reason: RefusalReason::SessionUnavailable,
+                value: None,
+                index: None,
+            }),
+        }),
+        AppResponse::ListSessions(SessionListResponse {
+            sessions: vec![
+                ListedSession {
+                    session: SessionId(288_936_000),
+                    state: SessionState::Connected,
+                    tunnel: Some(ConnectedTunnel {
+                        address: Ipv4Addr::new(10, 212, 134, 200),
+                        since: 1_795_943_405_161,
+                    }),
+                },
+                ListedSession {
+                    session: SessionId(288_936_001),
+                    state: SessionState::Connecting,
+                    tunnel: None,
+                },
+            ],
+        }),
         AppResponse::ReadExceptionRules(ExceptionRulesReadResponse {
             networks: Vec::new(),
             targets: vec![Ipv4Network::host(Ipv4Addr::new(10, 30, 161, 16))],
@@ -112,8 +174,14 @@ fn an_answer_has_the_kind_of_the_request_it_answers() {
 #[test]
 fn a_request_of_version_1_has_its_fixed_form() {
     assert_eq!(
-        AppMessage::encode(7, &AppRequest::Connect(ConnectRequest {})),
-        br#"{"channel":1,"sequence":7,"kind":1,"body":{}}"#
+        AppMessage::encode(
+            7,
+            &AppRequest::Connect(ConnectRequest {
+                settings: settings()
+            })
+        ),
+        format!(r#"{{"channel":1,"sequence":7,"kind":1,"body":{{"settings":{SETTINGS}}}}}"#)
+            .as_bytes()
     );
     assert_eq!(
         AppMessage::encode(u64::MAX, &AppRequest::Quit(AppQuitRequest {})),
@@ -133,8 +201,11 @@ fn every_request_is_read_as_it_was_sent() {
 #[test]
 fn an_answer_of_version_1_has_its_fixed_form() {
     assert_eq!(
-        HelperMessage::encode_response(7, &AppResponse::SubmitOtp(OtpSubmissionResponse {})),
-        br#"{"channel":1,"sequence":7,"kind":4,"body":{}}"#
+        HelperMessage::encode_response(
+            7,
+            &AppResponse::SubmitOtp(OtpSubmissionResponse { refusal: None })
+        ),
+        br#"{"channel":1,"sequence":7,"kind":4,"body":{"refusal":null}}"#
     );
 }
 
@@ -151,8 +222,11 @@ fn every_answer_is_read_as_it_was_sent() {
 fn the_state_changes_of_version_1_have_their_fixed_forms() {
     for (change, form) in [
         (
-            StateChange::Vpn(VpnStateChange {}),
-            &br#"{"channel":2,"kind":1,"body":{}}"#[..],
+            StateChange::Vpn(VpnStateChange {
+                session: SessionId(288_936_001),
+                change: VpnChange::Progressed(SessionStage::OtpPrompted),
+            }),
+            &br#"{"channel":2,"kind":1,"body":{"session":288936001,"kind":1,"stage":2}}"#[..],
         ),
         (
             StateChange::ExceptionRoute(ExceptionRouteStateChange::default()),
