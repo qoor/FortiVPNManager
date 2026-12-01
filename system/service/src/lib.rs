@@ -72,8 +72,8 @@ impl VpnHelperService {
         // - What a feature created goes to the operation state manager to be written down, and
         //   what it cleaned up goes there to be removed. The exception routes in place are
         //   written down as a whole, in place of the record before.
-        // - A session that ended goes to the app link manager for the apps, to the network
-        //   manager to undo its settings and to the operation state manager to remove its record.
+        // - A session that ended goes to the app link manager for the apps and to the network
+        //   manager to undo its settings.
         // - A change of the tunnel's route state or of the exception routes' state goes to the
         //   app link manager for the apps.
         // - What an earlier Helper left goes to the feature that made it.
