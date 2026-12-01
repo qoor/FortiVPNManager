@@ -3,6 +3,7 @@ pub mod encoding;
 pub mod negotiation;
 
 use std::fmt;
+use std::net::Ipv4Addr;
 
 use serde::{Deserialize, Serialize};
 
@@ -138,7 +139,13 @@ pub struct ExceptionRulesReadRequest {}
 /// The user's exception rules, to replace the ones the Helper holds.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ExceptionRulesWriteRequest {}
+pub struct ExceptionRulesWriteRequest {
+    /// The networks the rules apply on: they are used while the device's address is in one.
+    pub networks: Vec<Ipv4Network>,
+    /// The hosts and networks that go around the VPN, through the router of the network the
+    /// device is on.
+    pub targets: Vec<Ipv4Network>,
+}
 
 /// Asks for a downloaded installer to be made ready to install.
 #[derive(Serialize, Deserialize)]
@@ -233,12 +240,95 @@ pub struct SessionListResponse {}
 /// The Helper's answer with the user's exception rules and the state of their routes.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ExceptionRulesReadResponse {}
+pub struct ExceptionRulesReadResponse {
+    pub networks: Vec<Ipv4Network>,
+    pub targets: Vec<Ipv4Network>,
+    pub state: ExceptionRouteStateChange,
+}
 
 /// The Helper's answer to the user's exception rules.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ExceptionRulesWriteResponse {}
+pub struct ExceptionRulesWriteResponse {
+    /// Why the rules were refused; none when the Helper took them.
+    pub refusal: Option<RuleRefusal>,
+}
+
+/// The entry of the exception rules that made the Helper refuse them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleRefusal {
+    pub list: RuleList,
+    /// The entry's place in its list, counted from 0.
+    pub index: usize,
+    pub problem: RuleProblem,
+}
+
+/// A list of the exception rules, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum RuleList {
+    Networks = 1,
+    Targets = 2,
+}
+
+impl From<RuleList> for u8 {
+    fn from(list: RuleList) -> Self {
+        list as Self
+    }
+}
+
+impl TryFrom<u8> for RuleList {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Networks),
+            2 => Ok(Self::Targets),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// What is wrong with an entry of the exception rules, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum RuleProblem {
+    /// The list already holds as many entries as it may.
+    TooMany = 1,
+    /// The prefix is shorter than the rules allow.
+    PrefixTooShort = 2,
+    /// No route can go to the address: it is in `0.0.0.0/8` or `127.0.0.0/8`, or from
+    /// `224.0.0.0` up.
+    Unroutable = 3,
+    /// Bits are set after the prefix.
+    HostBitsSet = 4,
+    /// The entry shares addresses with an earlier entry of its list.
+    Overlapping = 5,
+}
+
+impl From<RuleProblem> for u8 {
+    fn from(problem: RuleProblem) -> Self {
+        problem as Self
+    }
+}
+
+impl TryFrom<u8> for RuleProblem {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::TooMany),
+            2 => Ok(Self::PrefixTooShort),
+            3 => Ok(Self::Unroutable),
+            4 => Ok(Self::HostBitsSet),
+            5 => Ok(Self::Overlapping),
+            _ => Err(DecodeError),
+        }
+    }
+}
 
 /// The Helper's answer to a request for an installer to be made ready.
 #[derive(Serialize, Deserialize)]
@@ -279,10 +369,132 @@ pub enum StateChange {
 #[serde(deny_unknown_fields)]
 pub struct VpnStateChange {}
 
-/// A change of the state of the exception routes.
-#[derive(Serialize, Deserialize)]
+/// The state of the exception routes, as it changed.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ExceptionRouteStateChange {}
+pub struct ExceptionRouteStateChange {
+    /// The network the device is on; none while it is on none.
+    pub network: Option<DeviceNetwork>,
+    /// The targets the Helper could not give a route.
+    pub failed: Vec<Ipv4Network>,
+}
+
+/// The network the device is on, as the Helper shows it.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceNetwork {
+    /// The name the user knows the network by, such as `Wi-Fi`.
+    pub name: String,
+    /// The device's address on the network.
+    pub address: Ipv4Addr,
+    pub network: Ipv4Network,
+    /// Where the device sends what goes to other networks.
+    pub router: Ipv4Addr,
+}
+
+/// An IPv4 network: an address and how many of its bits name the network. A host is a network of
+/// 32 bits.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(try_from = "WrittenIpv4Network")]
+pub struct Ipv4Network {
+    address: Ipv4Addr,
+    prefix_length: u8,
+}
+
+impl Ipv4Network {
+    /// The network of `prefix_length` bits at `address`, when that is at most 32. The bits after
+    /// the prefix are kept as they are.
+    #[must_use]
+    pub fn new(address: Ipv4Addr, prefix_length: u8) -> Option<Self> {
+        (prefix_length <= 32).then_some(Self {
+            address,
+            prefix_length,
+        })
+    }
+
+    /// The network of the one host `address`.
+    #[must_use]
+    pub fn host(address: Ipv4Addr) -> Self {
+        Self {
+            address,
+            prefix_length: 32,
+        }
+    }
+
+    /// The network of `prefix_length` bits that holds `address`, with the bits after the prefix
+    /// cleared, when that is at most 32.
+    #[must_use]
+    pub fn holding(address: Ipv4Addr, prefix_length: u8) -> Option<Self> {
+        let network = Self::new(address, prefix_length)?;
+        Some(Self {
+            address: Ipv4Addr::from(u32::from(address) & network.mask()),
+            prefix_length,
+        })
+    }
+
+    #[must_use]
+    pub fn address(&self) -> Ipv4Addr {
+        self.address
+    }
+
+    /// How many bits of the address name the network.
+    #[must_use]
+    pub fn prefix_length(&self) -> u8 {
+        self.prefix_length
+    }
+
+    /// Whether the bits after the prefix are all clear.
+    #[must_use]
+    pub fn is_clean(&self) -> bool {
+        u32::from(self.address) & !self.mask() == 0
+    }
+
+    /// Whether `address` is in the network.
+    #[must_use]
+    pub fn contains_address(&self, address: Ipv4Addr) -> bool {
+        (u32::from(address) ^ u32::from(self.address)) & self.mask() == 0
+    }
+
+    /// Whether all of `other` is in the network.
+    #[must_use]
+    pub fn contains(&self, other: &Self) -> bool {
+        other.prefix_length >= self.prefix_length && self.contains_address(other.address)
+    }
+
+    /// Whether the two networks share an address, which means one holds the other.
+    #[must_use]
+    pub fn overlaps(&self, other: &Self) -> bool {
+        self.contains(other) || other.contains(self)
+    }
+
+    fn mask(self) -> u32 {
+        u32::MAX
+            .checked_shl(32 - u32::from(self.prefix_length))
+            .unwrap_or(0)
+    }
+}
+
+/// `10.30.170.0/24`.
+impl fmt::Display for Ipv4Network {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.address, self.prefix_length)
+    }
+}
+
+/// An IPv4 network as a message or a record holds it, before its prefix is checked.
+#[derive(Deserialize)]
+struct WrittenIpv4Network {
+    address: Ipv4Addr,
+    prefix_length: u8,
+}
+
+impl TryFrom<WrittenIpv4Network> for Ipv4Network {
+    type Error = DecodeError;
+
+    fn try_from(written: WrittenIpv4Network) -> Result<Self, DecodeError> {
+        Self::new(written.address, written.prefix_length).ok_or(DecodeError)
+    }
+}
 
 /// The Helper is stopping because it was asked to.
 #[derive(Serialize, Deserialize)]
@@ -358,3 +570,6 @@ impl TryFrom<u8> for LogLevel {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
