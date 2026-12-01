@@ -334,12 +334,26 @@ impl NetworkManager {
     }
 
     /// Undoes what the tunnel settings of `session` left while they were applied: the routes it
-    /// took from the tunnel before go back to it, and the exception routes it asked for go.
+    /// took from the tunnel before go back to it, the routes it added go, and the exception routes
+    /// it asked for go.
     fn roll_back(&self, state: &mut State, session: SessionId) {
         let Some(index) = position(state, session) else {
             return;
         };
         let tunnel = state.tunnels.remove(index);
+        for destination in tunnel
+            .routes
+            .iter()
+            .filter(|destination| !tunnel.taken.contains(destination))
+        {
+            if let Err(error) = network::delete_route(&tunnel_route(*destination, &tunnel.device)) {
+                log(
+                    Some(session),
+                    LogLevel::Error,
+                    &format!("the route to {destination} cannot be removed: {error}"),
+                );
+            }
+        }
         if let Some(before) = state.tunnels.last_mut() {
             for destination in tunnel.taken {
                 let from = tunnel_route(destination, &tunnel.device);
@@ -362,15 +376,29 @@ impl NetworkManager {
 
     fn revert_tunnel(&self, end: &SessionEnd) {
         let mut state = self.state();
-        self.revert(&mut state, end.session);
+        self.revert(&mut state, end.session, end.facts.detached);
     }
 
-    /// Undoes the tunnel settings of `session`. Its routes and its address go with its device.
-    fn revert(&self, state: &mut State, session: SessionId) {
+    /// Undoes the tunnel settings of `session`. Its routes and its address go with its device; the
+    /// routes of a session `left_running`, whose device is still open, are removed.
+    fn revert(&self, state: &mut State, session: SessionId, left_running: bool) {
         let Some(index) = position(state, session) else {
             return;
         };
         let tunnel = state.tunnels.remove(index);
+        if left_running {
+            for destination in &tunnel.routes {
+                if let Err(error) =
+                    network::delete_route(&tunnel_route(*destination, &tunnel.device))
+                {
+                    log(
+                        Some(session),
+                        LogLevel::Error,
+                        &format!("the route to {destination} cannot be removed: {error}"),
+                    );
+                }
+            }
+        }
         let mut undone = true;
         if let Some((target, _)) = &tunnel.dns
             && let Err(error) = network::clear_dns(target)
@@ -533,7 +561,7 @@ impl NetworkManager {
         let mut state = self.state();
         state.rules.clear();
         while let Some(session) = state.tunnels.last().map(|tunnel| tunnel.session) {
-            self.revert(&mut state, session);
+            self.revert(&mut state, session, false);
         }
         self.update_routes(&mut state);
     }
