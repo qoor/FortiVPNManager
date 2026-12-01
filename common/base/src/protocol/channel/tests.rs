@@ -1,13 +1,15 @@
+use std::net::Ipv4Addr;
+
 use super::*;
 use crate::protocol::{
-    AppQuitRequest, AppQuitResponse, ConnectRequest, ConnectResponse, DisconnectRequest,
-    DisconnectResponse, ExceptionRouteStateChange, ExceptionRulesReadRequest,
+    AppQuitRequest, AppQuitResponse, ConnectRequest, ConnectResponse, DeviceNetwork,
+    DisconnectRequest, DisconnectResponse, ExceptionRouteStateChange, ExceptionRulesReadRequest,
     ExceptionRulesReadResponse, ExceptionRulesWriteRequest, ExceptionRulesWriteResponse,
-    HelperStopping, LogLevel, LogSource, OtpSubmission, OtpSubmissionResponse,
+    HelperStopping, Ipv4Network, LogLevel, LogSource, OtpSubmission, OtpSubmissionResponse,
     PreparedUpdateDiscardRequest, PreparedUpdateDiscardResponse, PreparedUpdateReadRequest,
-    PreparedUpdateReadResponse, RefreshRequest, RefreshResponse, SessionId, SessionListRequest,
-    SessionListResponse, UpdateInstallRequest, UpdateInstallResponse, UpdatePrepareRequest,
-    UpdatePrepareResponse, VpnStateChange,
+    PreparedUpdateReadResponse, RefreshRequest, RefreshResponse, RuleList, RuleProblem,
+    RuleRefusal, SessionId, SessionListRequest, SessionListResponse, UpdateInstallRequest,
+    UpdateInstallResponse, UpdatePrepareRequest, UpdatePrepareResponse, VpnStateChange,
 };
 
 const LINE: &str =
@@ -21,7 +23,10 @@ fn requests() -> Vec<AppRequest> {
         AppRequest::SubmitOtp(OtpSubmission {}),
         AppRequest::ListSessions(SessionListRequest {}),
         AppRequest::ReadExceptionRules(ExceptionRulesReadRequest {}),
-        AppRequest::WriteExceptionRules(ExceptionRulesWriteRequest {}),
+        AppRequest::WriteExceptionRules(ExceptionRulesWriteRequest {
+            networks: vec![Ipv4Network::new(Ipv4Addr::new(10, 20, 161, 0), 24).unwrap()],
+            targets: vec![Ipv4Network::host(Ipv4Addr::new(10, 30, 161, 16))],
+        }),
         AppRequest::PrepareUpdate(UpdatePrepareRequest {}),
         AppRequest::InstallUpdate(UpdateInstallRequest {}),
         AppRequest::ReadPreparedUpdate(PreparedUpdateReadRequest {}),
@@ -37,14 +42,36 @@ fn responses() -> Vec<AppResponse> {
         AppResponse::Disconnect(DisconnectResponse {}),
         AppResponse::SubmitOtp(OtpSubmissionResponse {}),
         AppResponse::ListSessions(SessionListResponse {}),
-        AppResponse::ReadExceptionRules(ExceptionRulesReadResponse {}),
-        AppResponse::WriteExceptionRules(ExceptionRulesWriteResponse {}),
+        AppResponse::ReadExceptionRules(ExceptionRulesReadResponse {
+            networks: Vec::new(),
+            targets: vec![Ipv4Network::host(Ipv4Addr::new(10, 30, 161, 16))],
+            state: route_state(),
+        }),
+        AppResponse::WriteExceptionRules(ExceptionRulesWriteResponse {
+            refusal: Some(RuleRefusal {
+                list: RuleList::Targets,
+                index: 3,
+                problem: RuleProblem::Overlapping,
+            }),
+        }),
         AppResponse::PrepareUpdate(UpdatePrepareResponse {}),
         AppResponse::InstallUpdate(UpdateInstallResponse {}),
         AppResponse::ReadPreparedUpdate(PreparedUpdateReadResponse {}),
         AppResponse::DiscardPreparedUpdate(PreparedUpdateDiscardResponse {}),
         AppResponse::Quit(AppQuitResponse {}),
     ]
+}
+
+fn route_state() -> ExceptionRouteStateChange {
+    ExceptionRouteStateChange {
+        network: Some(DeviceNetwork {
+            name: "Wi-Fi".to_owned(),
+            address: Ipv4Addr::new(10, 20, 161, 50),
+            network: Ipv4Network::new(Ipv4Addr::new(10, 20, 161, 0), 24).unwrap(),
+            router: Ipv4Addr::new(10, 20, 161, 1),
+        }),
+        failed: vec![Ipv4Network::new(Ipv4Addr::new(10, 30, 170, 0), 24).unwrap()],
+    }
 }
 
 /// The bytes the Helper sends for a message that was read.
@@ -128,8 +155,8 @@ fn the_state_changes_of_version_1_have_their_fixed_forms() {
             &br#"{"channel":2,"kind":1,"body":{}}"#[..],
         ),
         (
-            StateChange::ExceptionRoute(ExceptionRouteStateChange {}),
-            br#"{"channel":2,"kind":2,"body":{}}"#,
+            StateChange::ExceptionRoute(ExceptionRouteStateChange::default()),
+            br#"{"channel":2,"kind":2,"body":{"network":null,"failed":[]}}"#,
         ),
         (
             StateChange::HelperStopping(HelperStopping {}),

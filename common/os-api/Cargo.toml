@@ -5,12 +5,14 @@ publish.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
+core-foundation.workspace = true
 security-framework.workspace = true
+system-configuration.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 interprocess.workspace = true
 widestring.workspace = true
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_System_EventLog", "Win32_System_RemoteDesktop"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Credentials", "Win32_System_EventLog", "Win32_System_RemoteDesktop"] }
 
 [lints]
 workspace = true

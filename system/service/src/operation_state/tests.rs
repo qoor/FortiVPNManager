@@ -49,20 +49,15 @@ fn manager(folder: &Path, test: &str) -> (OperationStateManager, Receiver<Servic
     (manager, reported)
 }
 
-fn session(session: u64) -> OperationRecord {
-    OperationRecord::Session(SessionRecord {
-        session: SessionId(session),
-    })
-}
-
 fn tunnel_settings(session: u64) -> OperationRecord {
     OperationRecord::TunnelSettings(TunnelSettingsRecord {
         session: SessionId(session),
+        dns: None,
     })
 }
 
 fn exception_routes() -> OperationRecord {
-    OperationRecord::ExceptionRoutes(ExceptionRoutesRecord {})
+    OperationRecord::ExceptionRoutes(ExceptionRoutesRecord::default())
 }
 
 /// What is in the queue, each message as a short name with its session.
@@ -214,6 +209,35 @@ fn a_record_that_cannot_be_read_is_left_out_and_the_others_are_used() {
 }
 
 #[test]
+fn an_exception_route_that_cannot_be_read_is_left_out_and_the_others_are_used() {
+    let folder = TestFolder::new("route-unreadable");
+    let route = |router: &str| {
+        format!(
+            r#"{{"destination":{{"address":"10.30.170.0","prefix_length":24}},"router":"{router}","device":"en0"}}"#
+        )
+    };
+    fs::write(
+        folder.join(STATE_FILE),
+        format!(
+            r#"{{"exception_routes":{{"routes":[{},{}]}}}}"#,
+            route("10.71.161.254"),
+            route("10.71.161.999")
+        ),
+    )
+    .unwrap();
+
+    let (state, unreadable) = read_state(&folder);
+    assert_eq!(state.exception_routes.unwrap().routes.len(), 1);
+    assert_eq!(unreadable.len(), 1);
+
+    let (earlier, _reported) = manager(&folder, "route-unreadable");
+    earlier.save(tunnel_settings(42));
+    let (state, unreadable) = read_state(&folder);
+    assert_eq!(state.exception_routes.unwrap().routes.len(), 1);
+    assert_eq!(unreadable, [""; 0]);
+}
+
+#[test]
 fn a_record_with_values_this_build_does_not_know_is_read() {
     let folder = TestFolder::new("later-build");
     fs::write(
@@ -297,7 +321,7 @@ fn the_state_file_is_not_written_where_there_is_no_folder() {
     fs::write(&file, b"").unwrap();
     let state = State {
         tunnel_settings: Vec::new(),
-        exception_routes: Some(ExceptionRoutesRecord {}),
+        exception_routes: Some(ExceptionRoutesRecord::default()),
     };
 
     assert!(write_state(&file, &state).is_err());
@@ -331,40 +355,4 @@ fn work_is_done_in_the_order_it_was_put_in_until_the_manager_is_told_to_stop() {
         reported_later(&folder, "run"),
         ["tunnel settings 43", "exception routes"]
     );
-}
-
-#[test]
-#[ignore = "needs the OS secret store: root on macOS, a session that is not an SSH one on Windows"]
-fn a_record_of_a_session_is_reported_until_it_is_forgotten() {
-    let folder = TestFolder::new("sessions");
-    let (earlier, _reported) = manager(&folder, "sessions");
-    let check = || {
-        let (later, reported) = manager(&folder, "sessions");
-        later.push(OperationStateWork::CheckLeftovers);
-        later.push(OperationStateWork::Stop);
-        later.run();
-        let mut taken = taken(&reported);
-        let sessions = taken
-            .iter()
-            .filter(|name| name.starts_with("session"))
-            .count();
-        taken[..sessions].sort();
-        taken
-    };
-    assert_eq!(check(), ["finished"]);
-
-    earlier.save(session(42));
-    earlier.save(tunnel_settings(42));
-    earlier.save(session(43));
-    earlier.save(session(42));
-    assert_eq!(
-        check(),
-        ["session 42", "session 43", "tunnel settings 42", "finished"]
-    );
-
-    earlier.forget(&session(42));
-    earlier.forget(&session(42));
-    assert_eq!(check(), ["session 43", "tunnel settings 42", "finished"]);
-    earlier.forget(&session(43));
-    assert_eq!(check(), ["tunnel settings 42", "finished"]);
 }

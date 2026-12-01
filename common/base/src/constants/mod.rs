@@ -8,5 +8,11 @@ pub const MAX_MESSAGE_BYTES: usize = 1 << 20;
 /// The version of the product this build is of.
 pub const VERSION: &str = include_str!("../../../../VERSION").trim_ascii();
 
+/// The most entries one list of the exception rules may hold.
+pub const MAX_RULE_ENTRIES: usize = 100;
+
+/// The shortest prefix an entry of the exception rules may have, in bits.
+pub const MIN_RULE_PREFIX_LENGTH: u8 = 8;
+
 #[cfg(test)]
 mod tests;

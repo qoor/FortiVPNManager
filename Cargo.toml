@@ -22,6 +22,7 @@ publish = false
 
 [workspace.dependencies]
 block2 = "0.6.2"
+core-foundation = "0.10.1"
 fvm-common-base = { path = "common/base" }
 fvm-common-os-api = { path = "common/os-api" }
 fvm-system-log = { path = "system/log" }
@@ -32,6 +33,7 @@ jiff = { version = "0.2.41", default-features = false, features = ["std", "tz-sy
 security-framework = "3.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+system-configuration = "0.8.0"
 widestring = "1"
 windows-sys = "0.61"
 

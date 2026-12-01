@@ -10,8 +10,10 @@ paths:
 # 연결 관리
 - 같은 계정의 동시 세션 허용
 - 회사 VPN 서버: 분할 터널 한정
-  - 전체 터널의 연결됨 확인 실측 불가
-  - Windows 전체 터널 판정(0.0.0.0의 GetBestRoute2) 미검증
+  - IPv6 주소·route 미제공
+  - DNS 서버 미제공
+  - VPN 서버 주소: 분할 대역 밖
+  - 실측: macOS 세션의 터널 장치, routing table, VPN DNS 설정
 
 # OTP
 - OTP 유효시간 약 60초
@@ -97,6 +99,24 @@ paths:
 - Credential Manager 항목 크기 상한: 2560바이트
   - 실측: 2560바이트 저장 성공
   - 실측: 2561바이트 저장 실패, 오류 1783
+
+# 네트워크 설정
+
+## macOS
+- route 명령의 변경 거부: 종료 코드 0
+  - 이미 있는 route 추가: stderr에 "File exists" 출력
+  - 없는 route 삭제: stderr에 "not in table" 출력
+  - 실측: 192.0.2.1 host route의 lo0 추가·삭제 반복
+- route change의 장치 route → router route 변경: GATEWAY 플래그 미설정
+  - 변경 뒤 플래그: CLONING, 장치 직접 연결 route의 플래그
+  - 실측: 192.0.2.0/24 lo0 route를 기본 router로 변경, 처음부터 router로 넣은 route와 플래그 비교
+
+## Windows
+- IP 인터페이스 설정 변경의 IPv4 행: SitePrefixLength 0 필수
+  - 근거: Microsoft SetIpInterfaceEntry 문서
+- 변경 알림 등록 취소: 실행 중인 알림 콜백 완료까지 대기
+  - 근거: Microsoft CancelMibChangeNotify2 문서의 콜백 스레드 호출 시 교착 설명
+  - 실측 없음
 
 # 예외 규칙
 

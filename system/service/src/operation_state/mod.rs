@@ -312,8 +312,17 @@ fn read_state(folder: &Path) -> (State, Vec<String>) {
         }
     }
     if let Some(record) = written.exception_routes {
-        match serde_json::from_value(record) {
-            Ok(record) => state.exception_routes = Some(record),
+        match serde_json::from_value::<ExceptionRoutesRecord>(record) {
+            Ok(record) => {
+                if record.unreadable > 0 {
+                    unreadable.push(format!(
+                        "{} exception routes in {} cannot be read",
+                        record.unreadable,
+                        file.display()
+                    ));
+                }
+                state.exception_routes = Some(record);
+            }
             Err(_) => unreadable.push(format!(
                 "the record of the exception routes in {} cannot be read",
                 file.display()
