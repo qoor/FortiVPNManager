@@ -25,7 +25,31 @@ pub fn helper_records() -> PathBuf {
     PathBuf::from(data).join("FortiVPNManager")
 }
 
-/// Makes `folder` for the Helper's records when nothing is there.
+/// The folder the records of update installations are in, with the prepared update below it.
+///
+/// # Panics
+///
+/// Panics if the system does not say where programs are installed.
+#[must_use]
+pub fn update_records() -> PathBuf {
+    let programs =
+        env::var_os("ProgramFiles").expect("the system says where programs are installed");
+    PathBuf::from(programs)
+        .join("FortiVPNManager")
+        .join("AutoUpdate")
+}
+
+/// Makes `folder` for the records of update installations when nothing is there.
+///
+/// # Errors
+///
+/// Returns the error when the folder cannot be made.
+pub fn make_update_records(folder: &Path) -> io::Result<()> {
+    make_records(folder)
+}
+
+/// Makes `folder` for files of the Helper's own when nothing is there, such as its records or the
+/// prepared update.
 ///
 /// # Errors
 ///

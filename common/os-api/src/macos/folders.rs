@@ -15,8 +15,27 @@ pub fn helper_records() -> PathBuf {
     PathBuf::from("/var/run/com.qoor.FortiVPNManager.Helper")
 }
 
-/// Makes `folder` for the Helper's records when nothing is there. A folder made here is for its
-/// owner alone to use.
+/// The folder the records of update installations are in, with the prepared update below it.
+#[must_use]
+pub fn update_records() -> PathBuf {
+    PathBuf::from("/var/run/com.qoor.FortiVPNManager.Helper.update")
+}
+
+/// Makes `folder` for the records of update installations when nothing is there. Every user may
+/// read a folder made here.
+///
+/// # Errors
+///
+/// Returns the error when the folder cannot be made.
+pub fn make_update_records(folder: &Path) -> io::Result<()> {
+    match DirBuilder::new().mode(0o755).create(folder) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Makes `folder` for files of the Helper's own when nothing is there, such as its records or the
+/// prepared update. A folder made here is for its owner alone to use.
 ///
 /// # Errors
 ///

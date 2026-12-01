@@ -26,6 +26,18 @@ fn the_helper_records_are_under_the_data_of_programs() {
 }
 
 #[test]
+fn the_update_records_are_in_the_programs_folder_of_the_product() {
+    let folder = update_records();
+    assert!(folder.ends_with(r"FortiVPNManager\AutoUpdate"));
+    assert_eq!(
+        folder.parent().and_then(|product| product.parent()),
+        env::var_os("ProgramFiles")
+            .as_deref()
+            .map(std::path::Path::new)
+    );
+}
+
+#[test]
 fn a_records_folder_is_made_when_nothing_is_there() {
     let folder = env::temp_dir().join(format!("fvm-os-api-test-records-{}", std::process::id()));
     let _ = fs::remove_dir_all(&folder);
