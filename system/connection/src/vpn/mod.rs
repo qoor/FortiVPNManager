@@ -1,9 +1,7 @@
 use fvm_common_base::protocol::{
     ConnectRequest, DisconnectRequest, OtpSubmission, RefreshRequest, SessionId, SessionListRequest,
 };
-use fvm_system_protocol::service::{
-    AppId, Requester, ServiceClient, SessionRecord, TunnelSetupOutcome,
-};
+use fvm_system_protocol::service::{AppId, Requester, ServiceClient, TunnelSetupOutcome};
 
 /// One piece of work for the VPN connection manager.
 pub enum VpnWork {
@@ -23,10 +21,6 @@ pub enum VpnWork {
     TunnelSetupDone(TunnelSetupOutcome),
     /// Answer with the user's sessions.
     ListSessions(Requester, SessionListRequest),
-    /// Log out a session an earlier Helper left on the server.
-    LogOutLeftover(SessionRecord),
-    /// The logout of a session an earlier Helper left ended.
-    LeftoverLogoutEnded(SessionRecord),
     /// Something a session's thread saw, with the session it saw it in.
     Session(SessionId, SessionEvent),
     Stop,
@@ -76,7 +70,6 @@ impl VpnConnectionManager {
                 VpnWork::ListSessions(requester, request) => {
                     self.list_sessions(&requester, &request);
                 }
-                VpnWork::LogOutLeftover(session) => self.log_out_leftover(&session),
                 VpnWork::Stop => break,
                 other => self.handle(&other),
             }
@@ -95,8 +88,7 @@ impl VpnConnectionManager {
         // 2. When the gateway accepts the connection, report that the gateway is reached.
         // 3. When the gateway asks for an OTP, report it, wait for the OTP the app submits,
         //    answer that it was taken and give it to the session.
-        // 4. When the login succeeds, report it, and report what a later Helper needs to log
-        //    the session out.
+        // 4. When the login succeeds, report it.
         // 5. When the gateway gives the tunnel settings, ask for them to be applied to the
         //    system and wait for the outcome.
         // 6. Report the connection as up, with its tunnel address.
@@ -109,8 +101,8 @@ impl VpnConnectionManager {
         // - Any other work is handled right away, the same way as while no connection is being
         //   made.
         //
-        // A session that ends after its login is also reported as ended, so that its record is
-        // removed and what was applied of its tunnel settings is undone.
+        // A session that ends after its login is also reported as ended, so that what was
+        // applied of its tunnel settings is undone.
     }
 
     fn refresh(&self, _requester: &Requester, _request: &RefreshRequest) {
@@ -140,18 +132,9 @@ impl VpnConnectionManager {
         todo!("answer with the sessions the user has, so that the user's app can take them over");
     }
 
-    fn log_out_leftover(&self, _session: &SessionRecord) {
-        todo!("start logging out a session an earlier Helper left on the server");
-        // The logout runs on a thread of its own, with the server address and the cookie from
-        // the record, so that it does not hold up the manager's other work.
-        // Its end arrives as work.
-    }
-
     fn handle(&self, _work: &VpnWork) {
         todo!("handle work that arrives while no connection is being made");
         // A session that ended is forgotten, and its end is reported with the reason.
-        // The logout of a leftover session that ended is reported, so that its record can be
-        // removed.
         // An OTP or a tunnel setup outcome that no connection is waiting for is refused.
         // A request to cancel what an app was connecting finds nothing to cancel.
     }

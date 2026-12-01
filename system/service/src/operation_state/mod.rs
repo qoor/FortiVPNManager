@@ -6,16 +6,13 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use fvm_common_base::protocol::{LogLevel, SessionId};
 use fvm_common_os_api::folders;
-use fvm_common_os_api::secrets::SecretStore;
 use fvm_system_log::LogManager;
 use fvm_system_protocol::service::{
-    ExceptionRoutesRecord, ServiceClient, ServiceMessage, SessionRecord, TunnelSettingsRecord,
+    ExceptionRoutesRecord, ServiceClient, ServiceMessage, TunnelSettingsRecord,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The name the records of sessions are kept under in the OS secret store.
-const SESSION_STORE: &str = "com.qoor.FortiVPNManager.Helper";
 const STATE_FILE: &str = "helper_state.json";
 /// Written in full, then renamed over the state file.
 const STATE_DRAFT: &str = "helper_state.json.tmp";
@@ -33,20 +30,17 @@ pub enum OperationStateWork {
 
 /// What the Helper writes down so that a later Helper can clean up after it.
 pub enum OperationRecord {
-    Session(SessionRecord),
     TunnelSettings(TunnelSettingsRecord),
     ExceptionRoutes(ExceptionRoutesRecord),
 }
 
-/// The records a Helper leaves for a later one, and what an earlier one left for this one. The
-/// records of sessions are kept in the OS secret store, one for each session, and the others in
-/// the state file.
+/// The records a Helper leaves for a later one in the state file, and what an earlier one left for
+/// this one.
 pub struct OperationStateManager {
     service: ServiceClient,
     queue: Sender<OperationStateWork>,
     work: Mutex<Receiver<OperationStateWork>>,
     folder: PathBuf,
-    sessions: SecretStore,
 }
 
 impl OperationStateManager {
@@ -59,7 +53,6 @@ impl OperationStateManager {
             queue,
             work: Mutex::new(work),
             folder: folders::helper_records(),
-            sessions: SecretStore::new(SESSION_STORE),
         }
     }
 
@@ -118,44 +111,8 @@ impl OperationStateManager {
     }
 
     fn check_leftovers(&self) {
-        self.report_sessions();
         self.report_state();
         self.service.push(ServiceMessage::LeftoverCheckFinished);
-    }
-
-    fn report_sessions(&self) {
-        let kept = match self.sessions.load_all() {
-            Ok(kept) => kept,
-            Err(error) => {
-                LogManager::record_helper(
-                    None,
-                    LogLevel::Error,
-                    &format!("the records of sessions cannot be listed: {error}"),
-                );
-                return;
-            }
-        };
-        for (name, secret) in kept {
-            let unreadable = match secret.map(|secret| serde_json::from_slice(&secret)) {
-                Ok(Ok(record)) => {
-                    self.service
-                        .push(ServiceMessage::LeftoverSessionFound(record));
-                    continue;
-                }
-                Ok(Err(_)) => {
-                    format!("the record of session {name} does not have the expected form")
-                }
-                Err(error) => format!("the record of session {name} cannot be read: {error}"),
-            };
-            LogManager::record_helper(None, LogLevel::Error, &unreadable);
-            if let Err(error) = self.sessions.delete(&name) {
-                LogManager::record_helper(
-                    None,
-                    LogLevel::Error,
-                    &format!("the record of session {name} cannot be removed: {error}"),
-                );
-            }
-        }
     }
 
     fn report_state(&self) {
@@ -175,19 +132,6 @@ impl OperationStateManager {
 
     fn save(&self, record: OperationRecord) {
         match record {
-            OperationRecord::Session(record) => {
-                let session = record.session;
-                let saved = serde_json::to_vec(&record)
-                    .map_err(io::Error::from)
-                    .and_then(|secret| self.sessions.save(&session.to_string(), &secret));
-                if let Err(error) = saved {
-                    LogManager::record_helper(
-                        Some(session),
-                        LogLevel::Error,
-                        &format!("the record of the session cannot be kept: {error}"),
-                    );
-                }
-            }
             OperationRecord::TunnelSettings(record) => {
                 let session = record.session;
                 let saved = self.change_state(|state| {
@@ -217,15 +161,6 @@ impl OperationStateManager {
 
     fn forget(&self, record: &OperationRecord) {
         match record {
-            OperationRecord::Session(record) => {
-                if let Err(error) = self.sessions.delete(&record.session.to_string()) {
-                    LogManager::record_helper(
-                        Some(record.session),
-                        LogLevel::Error,
-                        &format!("the record of the session cannot be removed: {error}"),
-                    );
-                }
-            }
             OperationRecord::TunnelSettings(record) => {
                 let forgotten =
                     self.change_state(|state| state.forget_tunnel_settings(record.session));

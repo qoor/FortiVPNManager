@@ -23,8 +23,6 @@ pub enum ServiceMessage {
     ConnectFinished(ConnectOutcome),
     /// A replacement ended as done, failed or cancelled.
     RefreshFinished(RefreshOutcome),
-    /// A session is logged in, with what a later Helper needs to end it.
-    SessionOpened(SessionRecord),
     /// A session ended.
     SessionEnded(SessionEnd),
     /// A session's tunnel settings are to be applied to the system.
@@ -44,10 +42,6 @@ pub enum ServiceMessage {
     /// The network the device is on, or the targets whose exception routes could not be added,
     /// changed.
     ExceptionRouteStateChanged(ExceptionRouteState),
-    /// An earlier Helper left a session on the server.
-    LeftoverSessionFound(SessionRecord),
-    /// A session an earlier Helper left was logged out.
-    LeftoverSessionLoggedOut(SessionRecord),
     /// An earlier Helper left tunnel settings in the system.
     LeftoverTunnelSettingsFound(TunnelSettingsRecord),
     /// An earlier Helper left exception routes in the system.
@@ -86,12 +80,6 @@ pub struct ConnectOutcome;
 
 /// How a replacement ended, with the reason when it did not happen.
 pub struct RefreshOutcome;
-
-/// What a later Helper needs to log a session out of the server.
-#[derive(Serialize, Deserialize)]
-pub struct SessionRecord {
-    pub session: SessionId,
-}
 
 /// The session that ended.
 pub struct SessionEnd {
