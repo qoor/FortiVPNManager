@@ -22,14 +22,17 @@ publish = false
 
 [workspace.dependencies]
 block2 = "0.6.2"
+cc = "1.11"
 core-foundation = "0.10.1"
 fvm-common-base = { path = "common/base" }
 fvm-common-os-api = { path = "common/os-api" }
 fvm-system-log = { path = "system/log" }
+fvm-system-openconnect = { path = "system/openconnect" }
 fvm-system-protocol = { path = "system/protocol" }
 fvm-user-protocol = { path = "user/protocol" }
 interprocess = "2.4"
 jiff = { version = "0.2.41", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+nix = "0.31"
 security-framework = "3.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

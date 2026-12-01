@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use self::encoding::DecodeError;
 
 /// What names one VPN session to the app, the Helper and the logs: a number, written as ten digits.
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SessionId(pub u64);
 
@@ -109,22 +109,51 @@ impl AppRequest {
 /// Asks for a new session to be opened and its tunnel brought up.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ConnectRequest {}
+pub struct ConnectRequest {
+    pub settings: SessionSettings,
+}
 
 /// Asks for a new session to be opened in place of one that is up.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RefreshRequest {}
+pub struct RefreshRequest {
+    /// The session the new one takes the place of.
+    pub replacing: SessionId,
+    pub settings: SessionSettings,
+}
+
+/// What a new session is opened with: the gateway, the account and the gateway certificates to
+/// trust.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionSettings {
+    /// The gateway's host name or IPv4 address.
+    pub host: String,
+    pub port: u16,
+    /// The realm the gateway's URL path names; none when the gateway has none.
+    pub realm: Option<String>,
+    pub username: String,
+    pub password: String,
+    /// The gateway certificates to trust: `pin-sha256:` and the base64 of the SHA-256 hash of a
+    /// certificate's public key.
+    pub certificates: Vec<String>,
+    pub dtls: bool,
+}
 
 /// Asks for one session to be ended.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DisconnectRequest {}
+pub struct DisconnectRequest {
+    pub session: SessionId,
+}
 
 /// The OTP for a session that is waiting for one.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct OtpSubmission {}
+pub struct OtpSubmission {
+    pub session: SessionId,
+    pub otp: String,
+}
 
 /// Asks which sessions the user has in the Helper.
 #[derive(Serialize, Deserialize)]
@@ -215,27 +244,174 @@ impl AppResponse {
 /// The Helper's answer to a request for a new session.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ConnectResponse {}
+pub struct ConnectResponse {
+    /// The new session; none when the request was refused.
+    pub session: Option<SessionId>,
+    pub refusal: Option<VpnRefusal>,
+}
 
 /// The Helper's answer to a request for a session in place of one that is up.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RefreshResponse {}
+pub struct RefreshResponse {
+    /// The new session; none when the request was refused.
+    pub session: Option<SessionId>,
+    pub refusal: Option<VpnRefusal>,
+}
 
 /// The Helper's answer to a request for a session to be ended.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DisconnectResponse {}
+pub struct DisconnectResponse {
+    /// Why the request was refused; none when the Helper took it.
+    pub refusal: Option<VpnRefusal>,
+}
 
 /// The Helper's answer to an OTP.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct OtpSubmissionResponse {}
+pub struct OtpSubmissionResponse {
+    /// Why the OTP was refused; none when the Helper took it.
+    pub refusal: Option<VpnRefusal>,
+}
 
 /// The Helper's answer with the sessions the user has.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SessionListResponse {}
+pub struct SessionListResponse {
+    pub sessions: Vec<ListedSession>,
+}
+
+/// Why the Helper refused a request about a VPN session.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VpnRefusal {
+    pub reason: RefusalReason,
+    /// The value that is not valid, when that is the reason.
+    pub value: Option<RequestValue>,
+    /// The entry's place in its list, counted from 0, when the value is an entry of a list.
+    pub index: Option<usize>,
+}
+
+/// Why the Helper refused a request about a VPN session, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum RefusalReason {
+    /// A value of the request is not valid.
+    InvalidValue = 1,
+    /// The Helper has another session, of any user.
+    OtherSession = 2,
+    /// The session the request names cannot take it: it is not an active session of the user,
+    /// or it is not in the state the request needs.
+    SessionUnavailable = 3,
+}
+
+impl From<RefusalReason> for u8 {
+    fn from(reason: RefusalReason) -> Self {
+        reason as Self
+    }
+}
+
+impl TryFrom<u8> for RefusalReason {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::InvalidValue),
+            2 => Ok(Self::OtherSession),
+            3 => Ok(Self::SessionUnavailable),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// A value of a request about a VPN session, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum RequestValue {
+    Host = 1,
+    Port = 2,
+    Realm = 3,
+    Username = 4,
+    Password = 5,
+    Certificate = 6,
+    Otp = 7,
+}
+
+impl From<RequestValue> for u8 {
+    fn from(value: RequestValue) -> Self {
+        value as Self
+    }
+}
+
+impl TryFrom<u8> for RequestValue {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Host),
+            2 => Ok(Self::Port),
+            3 => Ok(Self::Realm),
+            4 => Ok(Self::Username),
+            5 => Ok(Self::Password),
+            6 => Ok(Self::Certificate),
+            7 => Ok(Self::Otp),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// One active session of the user, as the Helper holds it.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListedSession {
+    pub session: SessionId,
+    pub state: SessionState,
+    /// The session's tunnel, while it is connected.
+    pub tunnel: Option<ConnectedTunnel>,
+}
+
+/// Where an active session is, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum SessionState {
+    Connecting = 1,
+    Connected = 2,
+    /// Asked to stop, and not ended yet.
+    Stopping = 3,
+}
+
+impl From<SessionState> for u8 {
+    fn from(state: SessionState) -> Self {
+        state as Self
+    }
+}
+
+impl TryFrom<u8> for SessionState {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Connecting),
+            2 => Ok(Self::Connected),
+            3 => Ok(Self::Stopping),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// The tunnel of a connected session.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectedTunnel {
+    /// The device's address in the tunnel.
+    pub address: Ipv4Addr,
+    /// When the tunnel's settings were applied, in milliseconds since the start of 1970.
+    pub since: u64,
+}
 
 /// The Helper's answer with the user's exception rules and the state of their routes.
 #[derive(Serialize, Deserialize)]
@@ -364,10 +540,350 @@ pub enum StateChange {
     HelperStopping(HelperStopping),
 }
 
-/// A change of a VPN connection's state.
+/// A change of a VPN session's state.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "WrittenVpnStateChange", into = "WrittenVpnStateChange")]
+pub struct VpnStateChange {
+    pub session: SessionId,
+    pub change: VpnChange,
+}
+
+/// What changed of a VPN session.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum VpnChange {
+    /// A connection reached a stage.
+    Progressed(SessionStage),
+    /// A connection asked for with a connect request ended.
+    Connected(ConnectResult),
+    /// A connection asked for with a refresh request ended; `replaced` is the session it was to
+    /// take the place of.
+    Refreshed {
+        replaced: SessionId,
+        result: ConnectResult,
+    },
+    /// The session ended.
+    Ended(SessionEndFacts),
+}
+
+/// A VPN state change as a message holds it: the kind of the change and the values of that kind.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct VpnStateChange {}
+struct WrittenVpnStateChange {
+    session: SessionId,
+    kind: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stage: Option<SessionStage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    result: Option<ConnectResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replaced: Option<SessionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    end: Option<SessionEndFacts>,
+}
+
+const PROGRESSED: u8 = 1;
+const CONNECTED: u8 = 2;
+const REFRESHED: u8 = 3;
+const ENDED: u8 = 4;
+
+impl From<VpnStateChange> for WrittenVpnStateChange {
+    fn from(change: VpnStateChange) -> Self {
+        let mut written = Self {
+            session: change.session,
+            kind: 0,
+            stage: None,
+            result: None,
+            replaced: None,
+            end: None,
+        };
+        match change.change {
+            VpnChange::Progressed(stage) => {
+                written.kind = PROGRESSED;
+                written.stage = Some(stage);
+            }
+            VpnChange::Connected(result) => {
+                written.kind = CONNECTED;
+                written.result = Some(result);
+            }
+            VpnChange::Refreshed { replaced, result } => {
+                written.kind = REFRESHED;
+                written.replaced = Some(replaced);
+                written.result = Some(result);
+            }
+            VpnChange::Ended(facts) => {
+                written.kind = ENDED;
+                written.end = Some(facts);
+            }
+        }
+        written
+    }
+}
+
+impl TryFrom<WrittenVpnStateChange> for VpnStateChange {
+    type Error = DecodeError;
+
+    fn try_from(written: WrittenVpnStateChange) -> Result<Self, DecodeError> {
+        let change = match (
+            written.kind,
+            written.stage,
+            written.result,
+            written.replaced,
+            written.end,
+        ) {
+            (PROGRESSED, Some(stage), None, None, None) => VpnChange::Progressed(stage),
+            (CONNECTED, None, Some(result), None, None) => VpnChange::Connected(result),
+            (REFRESHED, None, Some(result), Some(replaced), None) => {
+                VpnChange::Refreshed { replaced, result }
+            }
+            (ENDED, None, None, None, Some(facts)) => VpnChange::Ended(facts),
+            _ => return Err(DecodeError),
+        };
+        Ok(Self {
+            session: written.session,
+            change,
+        })
+    }
+}
+
+/// How far a session got, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum SessionStage {
+    Started = 0,
+    /// The gateway's certificate was trusted.
+    GatewayConnected = 1,
+    OtpPrompted = 2,
+    /// The login succeeded.
+    Authenticated = 3,
+    /// The tunnel settings were applied.
+    Connected = 4,
+}
+
+impl From<SessionStage> for u8 {
+    fn from(stage: SessionStage) -> Self {
+        stage as Self
+    }
+}
+
+impl TryFrom<u8> for SessionStage {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            0 => Ok(Self::Started),
+            1 => Ok(Self::GatewayConnected),
+            2 => Ok(Self::OtpPrompted),
+            3 => Ok(Self::Authenticated),
+            4 => Ok(Self::Connected),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// How a connection ended: connected, with its tunnel, or not.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectResult {
+    pub outcome: ConnectEnd,
+    /// The tunnel, when the session connected.
+    pub tunnel: Option<ConnectedTunnel>,
+}
+
+/// How a connection ended, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum ConnectEnd {
+    Connected = 1,
+    /// The session ended before it connected, without being asked to stop.
+    Failed = 2,
+    /// The session ended before it connected, after it was asked to stop.
+    Cancelled = 3,
+}
+
+impl From<ConnectEnd> for u8 {
+    fn from(outcome: ConnectEnd) -> Self {
+        outcome as Self
+    }
+}
+
+impl TryFrom<u8> for ConnectEnd {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Connected),
+            2 => Ok(Self::Failed),
+            3 => Ok(Self::Cancelled),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// What the Helper saw of how a session ended.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionEndFacts {
+    /// How far the session got.
+    pub stage: SessionStage,
+    pub ended_by: EndedBy,
+    /// The credentials the gateway asked for a second time.
+    pub asked_again: Option<Credential>,
+    /// The gateway certificate the session did not trust, as `pin-sha256:` and its base64.
+    pub rejected_certificate: Option<String>,
+    /// Whether the tunnel device could not be opened.
+    pub device_failed: bool,
+    /// What was wrong with the tunnel settings the gateway gave.
+    pub tunnel_problem: Option<TunnelProblem>,
+    /// The step of applying the tunnel settings that failed.
+    pub setup_failure: Option<TunnelSetupStep>,
+    /// Whether the session was left running because it did not end in time after it was asked
+    /// to stop.
+    pub detached: bool,
+    /// The code `OpenConnect` ended the session with; none for a session left running.
+    pub code: Option<i32>,
+}
+
+/// What ended a session, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum EndedBy {
+    /// `OpenConnect` ended it for what it saw, unasked.
+    OpenConnect = 1,
+    /// An app or the OS asked for it to stop.
+    Request = 2,
+    /// The Helper refused or stopped it for what it saw.
+    Helper = 3,
+}
+
+impl From<EndedBy> for u8 {
+    fn from(ended_by: EndedBy) -> Self {
+        ended_by as Self
+    }
+}
+
+impl TryFrom<u8> for EndedBy {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::OpenConnect),
+            2 => Ok(Self::Request),
+            3 => Ok(Self::Helper),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// What a gateway asks for at login, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum Credential {
+    Password = 1,
+    Otp = 2,
+}
+
+impl From<Credential> for u8 {
+    fn from(credential: Credential) -> Self {
+        credential as Self
+    }
+}
+
+impl TryFrom<u8> for Credential {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Password),
+            2 => Ok(Self::Otp),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// What is wrong with the tunnel settings a gateway gave, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum TunnelProblem {
+    /// The device's address is missing or is not an IPv4 address.
+    Address = 1,
+    /// The netmask is not one.
+    Netmask = 2,
+    /// The MTU is outside 68 to 65535.
+    Mtu = 3,
+    /// A network that goes through or around the tunnel cannot be read.
+    Network = 4,
+    /// The tunnel would take all traffic.
+    FullTunnel = 5,
+    /// A DNS server is not an IPv4 address.
+    DnsServer = 6,
+    /// The gateway's address is not an IPv4 address.
+    Gateway = 7,
+}
+
+impl From<TunnelProblem> for u8 {
+    fn from(problem: TunnelProblem) -> Self {
+        problem as Self
+    }
+}
+
+impl TryFrom<u8> for TunnelProblem {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Address),
+            2 => Ok(Self::Netmask),
+            3 => Ok(Self::Mtu),
+            4 => Ok(Self::Network),
+            5 => Ok(Self::FullTunnel),
+            6 => Ok(Self::DnsServer),
+            7 => Ok(Self::Gateway),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// A step of applying tunnel settings, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum TunnelSetupStep {
+    /// Reading the network the device is on.
+    Network = 1,
+    /// Giving the tunnel device its address and MTU.
+    Device = 2,
+    /// Adding the routes that go around the tunnel.
+    ExceptionRoutes = 3,
+    /// Adding the routes that go through the tunnel.
+    TunnelRoutes = 4,
+    Dns = 5,
+}
+
+impl From<TunnelSetupStep> for u8 {
+    fn from(step: TunnelSetupStep) -> Self {
+        step as Self
+    }
+}
+
+impl TryFrom<u8> for TunnelSetupStep {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Network),
+            2 => Ok(Self::Device),
+            3 => Ok(Self::ExceptionRoutes),
+            4 => Ok(Self::TunnelRoutes),
+            5 => Ok(Self::Dns),
+            _ => Err(DecodeError),
+        }
+    }
+}
 
 /// The state of the exception routes, as it changed.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]

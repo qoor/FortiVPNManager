@@ -86,3 +86,205 @@ fn the_lists_and_problems_of_the_rules_have_their_fixed_numbers() {
     assert!(RuleProblem::try_from(0).is_err());
     assert!(RuleProblem::try_from(6).is_err());
 }
+
+#[test]
+fn the_values_of_a_vpn_refusal_have_their_fixed_numbers() {
+    let reasons = [
+        RefusalReason::InvalidValue,
+        RefusalReason::OtherSession,
+        RefusalReason::SessionUnavailable,
+    ];
+    for (reason, number) in reasons.into_iter().zip(1..) {
+        assert_eq!(u8::from(reason), number);
+        assert_eq!(RefusalReason::try_from(number).unwrap(), reason);
+    }
+    assert!(RefusalReason::try_from(0).is_err());
+    assert!(RefusalReason::try_from(4).is_err());
+    let values = [
+        RequestValue::Host,
+        RequestValue::Port,
+        RequestValue::Realm,
+        RequestValue::Username,
+        RequestValue::Password,
+        RequestValue::Certificate,
+        RequestValue::Otp,
+    ];
+    for (value, number) in values.into_iter().zip(1..) {
+        assert_eq!(u8::from(value), number);
+        assert_eq!(RequestValue::try_from(number).unwrap(), value);
+    }
+    assert!(RequestValue::try_from(0).is_err());
+    assert!(RequestValue::try_from(8).is_err());
+}
+
+#[test]
+fn the_states_and_stages_of_a_session_have_their_fixed_numbers() {
+    let states = [
+        SessionState::Connecting,
+        SessionState::Connected,
+        SessionState::Stopping,
+    ];
+    for (state, number) in states.into_iter().zip(1..) {
+        assert_eq!(u8::from(state), number);
+        assert_eq!(SessionState::try_from(number).unwrap(), state);
+    }
+    assert!(SessionState::try_from(0).is_err());
+    assert!(SessionState::try_from(4).is_err());
+    let reached = [
+        SessionStage::Started,
+        SessionStage::GatewayConnected,
+        SessionStage::OtpPrompted,
+        SessionStage::Authenticated,
+        SessionStage::Connected,
+    ];
+    for (stage, number) in reached.into_iter().zip(0..) {
+        assert_eq!(u8::from(stage), number);
+        assert_eq!(SessionStage::try_from(number).unwrap(), stage);
+    }
+    assert!(SessionStage::try_from(5).is_err());
+}
+
+#[test]
+fn the_values_of_a_connection_result_have_their_fixed_numbers() {
+    let ends = [
+        ConnectEnd::Connected,
+        ConnectEnd::Failed,
+        ConnectEnd::Cancelled,
+    ];
+    for (end, number) in ends.into_iter().zip(1..) {
+        assert_eq!(u8::from(end), number);
+        assert_eq!(ConnectEnd::try_from(number).unwrap(), end);
+    }
+    assert!(ConnectEnd::try_from(0).is_err());
+    assert!(ConnectEnd::try_from(4).is_err());
+}
+
+#[test]
+fn the_values_of_a_session_end_have_their_fixed_numbers() {
+    let ended_by = [EndedBy::OpenConnect, EndedBy::Request, EndedBy::Helper];
+    for (who, number) in ended_by.into_iter().zip(1..) {
+        assert_eq!(u8::from(who), number);
+        assert_eq!(EndedBy::try_from(number).unwrap(), who);
+    }
+    assert!(EndedBy::try_from(0).is_err());
+    assert!(EndedBy::try_from(4).is_err());
+    for (credential, number) in [(Credential::Password, 1), (Credential::Otp, 2)] {
+        assert_eq!(u8::from(credential), number);
+        assert_eq!(Credential::try_from(number).unwrap(), credential);
+    }
+    assert!(Credential::try_from(0).is_err());
+    assert!(Credential::try_from(3).is_err());
+    let problems = [
+        TunnelProblem::Address,
+        TunnelProblem::Netmask,
+        TunnelProblem::Mtu,
+        TunnelProblem::Network,
+        TunnelProblem::FullTunnel,
+        TunnelProblem::DnsServer,
+        TunnelProblem::Gateway,
+    ];
+    for (problem, number) in problems.into_iter().zip(1..) {
+        assert_eq!(u8::from(problem), number);
+        assert_eq!(TunnelProblem::try_from(number).unwrap(), problem);
+    }
+    assert!(TunnelProblem::try_from(0).is_err());
+    assert!(TunnelProblem::try_from(8).is_err());
+    let steps = [
+        TunnelSetupStep::Network,
+        TunnelSetupStep::Device,
+        TunnelSetupStep::ExceptionRoutes,
+        TunnelSetupStep::TunnelRoutes,
+        TunnelSetupStep::Dns,
+    ];
+    for (step, number) in steps.into_iter().zip(1..) {
+        assert_eq!(u8::from(step), number);
+        assert_eq!(TunnelSetupStep::try_from(number).unwrap(), step);
+    }
+    assert!(TunnelSetupStep::try_from(0).is_err());
+    assert!(TunnelSetupStep::try_from(6).is_err());
+}
+
+fn connected_result() -> ConnectResult {
+    ConnectResult {
+        outcome: ConnectEnd::Connected,
+        tunnel: Some(ConnectedTunnel {
+            address: Ipv4Addr::new(10, 212, 134, 200),
+            since: 1_795_943_405_161,
+        }),
+    }
+}
+
+fn end_facts() -> SessionEndFacts {
+    SessionEndFacts {
+        stage: SessionStage::Connected,
+        ended_by: EndedBy::Helper,
+        asked_again: Some(Credential::Otp),
+        rejected_certificate: Some(
+            "pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A=".to_owned(),
+        ),
+        device_failed: false,
+        tunnel_problem: Some(TunnelProblem::FullTunnel),
+        setup_failure: Some(TunnelSetupStep::Dns),
+        detached: false,
+        code: Some(-32),
+    }
+}
+
+#[test]
+fn each_kind_of_vpn_state_change_has_its_fixed_form() {
+    let tunnel = r#"{"outcome":1,"tunnel":{"address":"10.212.134.200","since":1795943405161}}"#;
+    let end = r#"{"stage":4,"ended_by":3,"asked_again":2,"rejected_certificate":"pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A=","device_failed":false,"tunnel_problem":5,"setup_failure":5,"detached":false,"code":-32}"#;
+    for (change, form) in [
+        (
+            VpnChange::Progressed(SessionStage::GatewayConnected),
+            r#"{"session":43,"kind":1,"stage":1}"#.to_owned(),
+        ),
+        (
+            VpnChange::Connected(connected_result()),
+            format!(r#"{{"session":43,"kind":2,"result":{tunnel}}}"#),
+        ),
+        (
+            VpnChange::Refreshed {
+                replaced: SessionId(42),
+                result: ConnectResult {
+                    outcome: ConnectEnd::Cancelled,
+                    tunnel: None,
+                },
+            },
+            r#"{"session":43,"kind":3,"result":{"outcome":3,"tunnel":null},"replaced":42}"#
+                .to_owned(),
+        ),
+        (
+            VpnChange::Ended(end_facts()),
+            format!(r#"{{"session":43,"kind":4,"end":{end}}}"#),
+        ),
+    ] {
+        let change = VpnStateChange {
+            session: SessionId(43),
+            change,
+        };
+        assert_eq!(String::from_utf8(encode(&change)).unwrap(), form);
+        assert_eq!(decode::<VpnStateChange>(form.as_bytes()).unwrap(), change);
+    }
+}
+
+#[test]
+fn a_vpn_state_change_without_the_values_of_its_kind_is_refused() {
+    let result = r#"{"outcome":2,"tunnel":null}"#;
+    for refused in [
+        r#"{"session":43,"kind":0,"stage":1}"#.to_owned(),
+        r#"{"session":43,"kind":5,"stage":1}"#.to_owned(),
+        r#"{"session":43,"kind":1}"#.to_owned(),
+        format!(r#"{{"session":43,"kind":1,"stage":1,"result":{result}}}"#),
+        format!(r#"{{"session":43,"kind":2,"stage":1,"result":{result}}}"#),
+        format!(r#"{{"session":43,"kind":3,"result":{result}}}"#),
+        r#"{"session":43,"kind":4}"#.to_owned(),
+        r#"{"kind":1,"stage":1}"#.to_owned(),
+        r#"{"session":43,"kind":1,"stage":1,"later":1}"#.to_owned(),
+    ] {
+        assert!(
+            decode::<VpnStateChange>(refused.as_bytes()).is_err(),
+            "{refused}"
+        );
+    }
+}
