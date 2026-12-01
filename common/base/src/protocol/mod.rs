@@ -179,12 +179,23 @@ pub struct ExceptionRulesWriteRequest {
 /// Asks for a downloaded installer to be made ready to install.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UpdatePrepareRequest {}
+pub struct UpdatePrepareRequest {
+    /// The path of the installer, named `FortiVPNManager-<version>` with the extension of the OS's
+    /// installers.
+    pub installer: String,
+    /// The path of the file that lists the SHA-256 hashes of the release's files.
+    pub checksums: String,
+    /// The path of the Ed25519 signature of the checksum file.
+    pub signature: String,
+}
 
 /// Asks for the prepared update to be installed.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UpdateInstallRequest {}
+pub struct UpdateInstallRequest {
+    /// The number that names the records of this installation.
+    pub install: u64,
+}
 
 /// Asks which update is prepared.
 #[derive(Serialize, Deserialize)]
@@ -509,22 +520,176 @@ impl TryFrom<u8> for RuleProblem {
 /// The Helper's answer to a request for an installer to be made ready.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UpdatePrepareResponse {}
+pub struct UpdatePrepareResponse {
+    /// The version now prepared; none when the request was refused.
+    pub version: Option<Version>,
+    pub refusal: Option<UpdateRefusal>,
+}
 
 /// The Helper's answer to a request for the prepared update to be installed.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UpdateInstallResponse {}
+pub struct UpdateInstallResponse {
+    /// The process number of the OS's installer program, when the Helper runs it directly; none
+    /// when the request was refused.
+    pub installer: Option<u32>,
+    pub refusal: Option<UpdateRefusal>,
+}
 
 /// The Helper's answer with the update that is prepared.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PreparedUpdateReadResponse {}
+pub struct PreparedUpdateReadResponse {
+    /// The version prepared; none when no update is prepared.
+    pub version: Option<Version>,
+}
 
 /// The Helper's answer to a request for the prepared update to be deleted.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PreparedUpdateDiscardResponse {}
+pub struct PreparedUpdateDiscardResponse {
+    /// Why the request was refused; none when the Helper took it.
+    pub refusal: Option<UpdateRefusal>,
+}
+
+/// A version of the product: three numbers, written as `26.2.0`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Version {
+    pub major: u32,
+    pub minor: u32,
+    pub patch: u32,
+}
+
+impl Version {
+    /// The version `text` writes, when it is three numbers joined by dots, each without leading
+    /// zeros.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let number = |part: &str| {
+            let plain = !part.is_empty()
+                && part.bytes().all(|byte| byte.is_ascii_digit())
+                && (part.len() == 1 || !part.starts_with('0'));
+            if plain { part.parse().ok() } else { None }
+        };
+        let mut parts = text.split('.');
+        let version = Self {
+            major: number(parts.next()?)?,
+            minor: number(parts.next()?)?,
+            patch: number(parts.next()?)?,
+        };
+        parts.next().is_none().then_some(version)
+    }
+}
+
+/// `26.2.0`.
+impl fmt::Display for Version {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+    }
+}
+
+impl TryFrom<String> for Version {
+    type Error = DecodeError;
+
+    fn try_from(text: String) -> Result<Self, DecodeError> {
+        Self::parse(&text).ok_or(DecodeError)
+    }
+}
+
+impl From<Version> for String {
+    fn from(version: Version) -> Self {
+        version.to_string()
+    }
+}
+
+/// Why the Helper refused a request about an update.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateRefusal {
+    pub reason: UpdateRefusalReason,
+    /// The file of the request the reason is about, when it is about one.
+    pub file: Option<UpdateFile>,
+}
+
+/// Why the Helper refused a request about an update, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum UpdateRefusalReason {
+    /// A path of the request is not valid.
+    InvalidValue = 1,
+    /// A file of the request cannot be read, or is not a regular file.
+    Unreadable = 2,
+    /// The signature does not match the checksum file.
+    SignatureInvalid = 3,
+    /// The checksum file does not list the installer once with the installer's hash.
+    ChecksumMismatch = 4,
+    /// The update is not newer than the running version.
+    VersionNotNewer = 5,
+    /// An installer program is running.
+    Installing = 6,
+    /// No update is prepared.
+    NothingPrepared = 7,
+    /// The Helper could not write, delete or run what the request needs.
+    HelperFailed = 8,
+    /// The app's earlier request to prepare or install an update has not been answered yet.
+    RequestPending = 9,
+}
+
+impl From<UpdateRefusalReason> for u8 {
+    fn from(reason: UpdateRefusalReason) -> Self {
+        reason as Self
+    }
+}
+
+impl TryFrom<u8> for UpdateRefusalReason {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::InvalidValue),
+            2 => Ok(Self::Unreadable),
+            3 => Ok(Self::SignatureInvalid),
+            4 => Ok(Self::ChecksumMismatch),
+            5 => Ok(Self::VersionNotNewer),
+            6 => Ok(Self::Installing),
+            7 => Ok(Self::NothingPrepared),
+            8 => Ok(Self::HelperFailed),
+            9 => Ok(Self::RequestPending),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// A file of a request to prepare an update, with the number it has in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum UpdateFile {
+    Installer = 1,
+    Checksums = 2,
+    Signature = 3,
+}
+
+impl From<UpdateFile> for u8 {
+    fn from(file: UpdateFile) -> Self {
+        file as Self
+    }
+}
+
+impl TryFrom<u8> for UpdateFile {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Installer),
+            2 => Ok(Self::Checksums),
+            3 => Ok(Self::Signature),
+            _ => Err(DecodeError),
+        }
+    }
+}
 
 /// The Helper's answer to an app that is quitting.
 #[derive(Serialize, Deserialize)]

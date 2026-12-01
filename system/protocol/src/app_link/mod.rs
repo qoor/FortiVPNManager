@@ -10,7 +10,8 @@ use fvm_common_base::protocol::negotiation::{
     NegotiationRequest, NegotiationResponse, PROTOCOL_VERSION,
 };
 use fvm_common_base::protocol::{
-    AppResponse, ChannelMessage, HelperStopping, LogLevel, LogLine, StateChange,
+    AppRequest, AppResponse, ChannelMessage, HelperStopping, LogLevel, LogLine, StateChange,
+    UpdateInstallResponse, UpdatePrepareResponse, UpdateRefusal, UpdateRefusalReason,
 };
 use fvm_common_os_api::connection::{Connection, Listener};
 use fvm_system_log::LogManager;
@@ -41,6 +42,8 @@ pub enum ChannelEvent {
 struct App {
     connection: Arc<Connection>,
     user: u32,
+    /// Whether a request of the app to prepare or install an update has not been answered yet.
+    update_pending: bool,
 }
 
 /// The Helper's end of the channels between the apps and the Helper.
@@ -140,7 +143,13 @@ impl AppLinkManager {
 
     fn respond(&self, requester: &Requester, response: &AppResponse) {
         let answer = HelperMessage::encode_response(requester.sequence, response);
-        if let Some(app) = self.apps().get(&requester.app) {
+        if let Some(app) = self.apps().get_mut(&requester.app) {
+            if matches!(
+                response,
+                AppResponse::PrepareUpdate(_) | AppResponse::InstallUpdate(_)
+            ) {
+                app.update_pending = false;
+            }
             let _ = app.connection.send(&answer);
         }
     }
@@ -159,37 +168,62 @@ impl AppLinkManager {
                 let connected = App {
                     connection: Arc::clone(connection),
                     user: *user,
+                    update_pending: false,
                 };
                 self.apps().insert(*app, connected);
             }
-            ChannelEvent::MessageArrived(app, message) => {
-                let user = self
-                    .apps()
-                    .get(app)
-                    .expect("a message arrives from an app that is connected")
-                    .user;
-                match AppMessage::decode(&message.0) {
-                    Ok(message) => {
-                        let requester = Requester {
-                            app: *app,
-                            user,
-                            sequence: message.sequence,
-                        };
-                        self.service
-                            .push(ServiceMessage::AppRequested(requester, message.request));
-                    }
-                    Err(_) => LogManager::record_helper(
-                        None,
-                        LogLevel::Error,
-                        &format!("a message from app {} cannot be read", app.0),
-                    ),
-                }
-            }
+            ChannelEvent::MessageArrived(app, message) => match AppMessage::decode(&message.0) {
+                Ok(message) => self.take_request(*app, message),
+                Err(_) => LogManager::record_helper(
+                    None,
+                    LogLevel::Error,
+                    &format!("a message from app {} cannot be read", app.0),
+                ),
+            },
             ChannelEvent::AppDisconnected(app) => {
                 self.apps().remove(app);
                 self.service.push(ServiceMessage::AppDisconnected(*app));
             }
         }
+    }
+
+    /// Hands a request on to the main service. A request to prepare or install an update is
+    /// refused while the app's earlier one has not been answered.
+    fn take_request(&self, app: AppId, message: AppMessage) {
+        let mut apps = self.apps();
+        let sender = apps
+            .get_mut(&app)
+            .expect("a message arrives from an app that is connected");
+        if matches!(
+            message.request,
+            AppRequest::PrepareUpdate(_) | AppRequest::InstallUpdate(_)
+        ) {
+            if sender.update_pending {
+                let answer = pending_answer(&message.request);
+                let _ = sender
+                    .connection
+                    .send(&HelperMessage::encode_response(message.sequence, &answer));
+                drop(apps);
+                LogManager::record_helper(
+                    None,
+                    LogLevel::Error,
+                    &format!(
+                        "an update request of app {} is refused: its earlier one is not answered yet",
+                        app.0
+                    ),
+                );
+                return;
+            }
+            sender.update_pending = true;
+        }
+        let requester = Requester {
+            app,
+            user: sender.user,
+            sequence: message.sequence,
+        };
+        drop(apps);
+        self.service
+            .push(ServiceMessage::AppRequested(requester, message.request));
     }
 
     /// Tells every connected app that the Helper is stopping, and waits until that has left.
@@ -211,6 +245,26 @@ impl AppLinkManager {
         for app in self.apps().values() {
             let _ = app.connection.send(message);
         }
+    }
+}
+
+/// The answer to a request to prepare or install an update that comes while the app's earlier
+/// one has not been answered.
+fn pending_answer(request: &AppRequest) -> AppResponse {
+    let refusal = Some(UpdateRefusal {
+        reason: UpdateRefusalReason::RequestPending,
+        file: None,
+    });
+    if matches!(request, AppRequest::InstallUpdate(_)) {
+        AppResponse::InstallUpdate(UpdateInstallResponse {
+            installer: None,
+            refusal,
+        })
+    } else {
+        AppResponse::PrepareUpdate(UpdatePrepareResponse {
+            version: None,
+            refusal,
+        })
     }
 }
 

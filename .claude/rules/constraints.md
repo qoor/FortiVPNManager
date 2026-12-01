@@ -169,6 +169,11 @@ paths:
   - 다른 값 형식 리소스(Thickness, double 등)의 같은 문제 여부 미확인
   - 대안: XAML Style·ThemeResource로 지정
 
+# macOS 서비스·설치
+- launchd 작업 종료: 같은 프로세스 그룹의 남은 프로세스도 종료
+  - 해제 설정: AbandonProcessGroup
+  - 근거: launchd.plist 문서, 실측 없음
+
 # Windows 서비스·설치
 - 서비스 시작 기한: 서비스 프로세스의 서비스 관리자 연결 기본 30초
   - 기한 초과 시 서비스 시작 실패

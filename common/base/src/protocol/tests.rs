@@ -118,6 +118,96 @@ fn the_values_of_a_vpn_refusal_have_their_fixed_numbers() {
 }
 
 #[test]
+fn the_values_of_an_update_refusal_have_their_fixed_numbers() {
+    let reasons = [
+        UpdateRefusalReason::InvalidValue,
+        UpdateRefusalReason::Unreadable,
+        UpdateRefusalReason::SignatureInvalid,
+        UpdateRefusalReason::ChecksumMismatch,
+        UpdateRefusalReason::VersionNotNewer,
+        UpdateRefusalReason::Installing,
+        UpdateRefusalReason::NothingPrepared,
+        UpdateRefusalReason::HelperFailed,
+        UpdateRefusalReason::RequestPending,
+    ];
+    for (reason, number) in reasons.into_iter().zip(1..) {
+        assert_eq!(u8::from(reason), number);
+        assert_eq!(UpdateRefusalReason::try_from(number).unwrap(), reason);
+    }
+    assert!(UpdateRefusalReason::try_from(0).is_err());
+    assert!(UpdateRefusalReason::try_from(10).is_err());
+    let files = [
+        UpdateFile::Installer,
+        UpdateFile::Checksums,
+        UpdateFile::Signature,
+    ];
+    for (file, number) in files.into_iter().zip(1..) {
+        assert_eq!(u8::from(file), number);
+        assert_eq!(UpdateFile::try_from(number).unwrap(), file);
+    }
+    assert!(UpdateFile::try_from(0).is_err());
+    assert!(UpdateFile::try_from(4).is_err());
+}
+
+#[test]
+fn a_version_is_three_numbers_without_leading_zeros() {
+    assert_eq!(
+        Version::parse("26.10.0"),
+        Some(Version {
+            major: 26,
+            minor: 10,
+            patch: 0
+        })
+    );
+    for refused in [
+        "",
+        "26",
+        "26.2",
+        "26.2.0.1",
+        "26.02.0",
+        "26.2.x",
+        "26..0",
+        "v26.2.0",
+        " 26.2.0",
+        "26.2.+1",
+        "26.2.4294967296",
+    ] {
+        assert!(Version::parse(refused).is_none(), "{refused:?}");
+    }
+}
+
+#[test]
+fn versions_are_ordered_by_their_numbers() {
+    let version = |text| Version::parse(text).unwrap();
+    assert!(version("26.10.0") > version("26.9.0"));
+    assert!(version("27.0.0") > version("26.99.99"));
+    assert!(version("26.2.1") > version("26.2.0"));
+    assert_eq!(version("26.2.0"), version("26.2.0"));
+}
+
+#[test]
+fn a_version_is_written_as_its_text() {
+    let response = PreparedUpdateReadResponse {
+        version: Version::parse("26.3.0"),
+    };
+    let written = encode(&response);
+    assert_eq!(written, br#"{"version":"26.3.0"}"#);
+    assert_eq!(
+        decode::<PreparedUpdateReadResponse>(&written)
+            .unwrap()
+            .version,
+        response.version
+    );
+    for refused in [
+        &br#"{"version":"26.3"}"#[..],
+        br#"{"version":26}"#,
+        br#"{"version":{"major":26,"minor":3,"patch":0}}"#,
+    ] {
+        assert!(decode::<PreparedUpdateReadResponse>(refused).is_err());
+    }
+}
+
+#[test]
 fn the_states_and_stages_of_a_session_have_their_fixed_numbers() {
     let states = [
         SessionState::Connecting,

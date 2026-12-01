@@ -10,8 +10,9 @@ use crate::protocol::{
     PreparedUpdateDiscardResponse, PreparedUpdateReadRequest, PreparedUpdateReadResponse,
     RefreshRequest, RefreshResponse, RefusalReason, RequestValue, RuleList, RuleProblem,
     RuleRefusal, SessionId, SessionListRequest, SessionListResponse, SessionSettings, SessionStage,
-    SessionState, UpdateInstallRequest, UpdateInstallResponse, UpdatePrepareRequest,
-    UpdatePrepareResponse, VpnChange, VpnRefusal, VpnStateChange,
+    SessionState, UpdateFile, UpdateInstallRequest, UpdateInstallResponse, UpdatePrepareRequest,
+    UpdatePrepareResponse, UpdateRefusal, UpdateRefusalReason, Version, VpnChange, VpnRefusal,
+    VpnStateChange,
 };
 
 const SETTINGS: &str = r#"{"host":"vpn.example.com","port":443,"realm":null,"username":"alice","password":"password","certificates":["pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A="],"dtls":false}"#;
@@ -57,8 +58,12 @@ fn requests() -> Vec<AppRequest> {
             networks: vec![Ipv4Network::new(Ipv4Addr::new(10, 20, 161, 0), 24).unwrap()],
             targets: vec![Ipv4Network::host(Ipv4Addr::new(10, 30, 161, 16))],
         }),
-        AppRequest::PrepareUpdate(UpdatePrepareRequest {}),
-        AppRequest::InstallUpdate(UpdateInstallRequest {}),
+        AppRequest::PrepareUpdate(UpdatePrepareRequest {
+            installer: "/Users/alice/Downloads/FortiVPNManager-26.3.0.pkg".to_owned(),
+            checksums: "/Users/alice/Downloads/SHA256SUMS.txt".to_owned(),
+            signature: "/Users/alice/Downloads/SHA256SUMS.txt.sig".to_owned(),
+        }),
+        AppRequest::InstallUpdate(UpdateInstallRequest { install: u64::MAX }),
         AppRequest::ReadPreparedUpdate(PreparedUpdateReadRequest {}),
         AppRequest::DiscardPreparedUpdate(PreparedUpdateDiscardRequest {}),
         AppRequest::Quit(AppQuitRequest {}),
@@ -116,10 +121,30 @@ fn responses() -> Vec<AppResponse> {
                 problem: RuleProblem::Overlapping,
             }),
         }),
-        AppResponse::PrepareUpdate(UpdatePrepareResponse {}),
-        AppResponse::InstallUpdate(UpdateInstallResponse {}),
-        AppResponse::ReadPreparedUpdate(PreparedUpdateReadResponse {}),
-        AppResponse::DiscardPreparedUpdate(PreparedUpdateDiscardResponse {}),
+        AppResponse::PrepareUpdate(UpdatePrepareResponse {
+            version: None,
+            refusal: Some(UpdateRefusal {
+                reason: UpdateRefusalReason::Unreadable,
+                file: Some(UpdateFile::Signature),
+            }),
+        }),
+        AppResponse::InstallUpdate(UpdateInstallResponse {
+            installer: Some(4120),
+            refusal: None,
+        }),
+        AppResponse::ReadPreparedUpdate(PreparedUpdateReadResponse {
+            version: Some(Version {
+                major: 26,
+                minor: 10,
+                patch: 0,
+            }),
+        }),
+        AppResponse::DiscardPreparedUpdate(PreparedUpdateDiscardResponse {
+            refusal: Some(UpdateRefusal {
+                reason: UpdateRefusalReason::Installing,
+                file: None,
+            }),
+        }),
         AppResponse::Quit(AppQuitResponse {}),
     ]
 }
@@ -206,6 +231,37 @@ fn an_answer_of_version_1_has_its_fixed_form() {
             &AppResponse::SubmitOtp(OtpSubmissionResponse { refusal: None })
         ),
         br#"{"channel":1,"sequence":7,"kind":4,"body":{"refusal":null}}"#
+    );
+}
+
+#[test]
+fn an_update_answer_of_version_1_has_its_fixed_form() {
+    assert_eq!(
+        HelperMessage::encode_response(
+            7,
+            &AppResponse::PrepareUpdate(UpdatePrepareResponse {
+                version: Some(Version {
+                    major: 26,
+                    minor: 3,
+                    patch: 0,
+                }),
+                refusal: None,
+            })
+        ),
+        br#"{"channel":1,"sequence":7,"kind":8,"body":{"version":"26.3.0","refusal":null}}"#
+    );
+    assert_eq!(
+        HelperMessage::encode_response(
+            8,
+            &AppResponse::InstallUpdate(UpdateInstallResponse {
+                installer: None,
+                refusal: Some(UpdateRefusal {
+                    reason: UpdateRefusalReason::RequestPending,
+                    file: None,
+                }),
+            })
+        ),
+        br#"{"channel":1,"sequence":8,"kind":9,"body":{"installer":null,"refusal":{"reason":9,"file":null}}}"#
     );
 }
 
