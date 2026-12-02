@@ -1263,6 +1263,8 @@ pub enum LogSource {
     /// `OpenConnect`.
     Vpn = 1,
     Helper = 2,
+    /// The app, whose lines are not sent in a message.
+    App = 3,
 }
 
 impl From<LogSource> for u8 {

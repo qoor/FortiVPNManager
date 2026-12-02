@@ -130,7 +130,7 @@ Helper   main 진입 (system/helper)
 | 연결 관리 | `connection` | 연결 정책 관리 | `policy` | 연결 스케줄 관리 기능, 유휴 상태 관리 기능 |
 | 연결 관리 | `connection` | 인증 관리 | `auth` | VPN 계정 관리 기능, MFA(OTP) 인증 기능 |
 | 프로토콜 관리 | `protocol` | Helper 연동 관리 | `helper_link` | 앱 요청 채널 관리 기능, Helper 전파 채널 관리 기능, Helper 로그 채널 관리 기능, Helper 서비스 관리 기능 |
-| 묶음 밖 | `log` | 로그 관리 | `lib.rs` | VPN 로그 기록 기능, 앱 로그 기록 기능, 시스템 로그 기록 기능 |
+| 묶음 밖 | `log` | 로그 관리 | `lib.rs` | VPN 로그 기록 기능, 앱 로그 기록 기능, 시스템 로그 기록 기능, 로그 보관 기능 |
 | 묶음 밖 | `ui` | UI | OS별 디렉토리 | 메뉴바(트레이) 기능, 설정창 기능, 알림 기능 |
 
 - 진입점: `app`
@@ -266,6 +266,7 @@ user/                            사용자 영역 (앱)
       lib.rs                       VPN 로그 기록 기능
                                    앱 로그 기록 기능
                                    시스템 로그 기록 기능
+                                   로그 보관 기능
   ui/                            5. UI
     macos/
       AppUI.swift                UI

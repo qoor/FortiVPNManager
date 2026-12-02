@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
@@ -46,6 +48,7 @@ pub fn line(entry: &Entry<'_>, zone: &TimeZone) -> String {
     let source = match entry.source {
         LogSource::Vpn => "vpn",
         LogSource::Helper => "helper",
+        LogSource::App => "app",
     };
     let session = entry
         .session
@@ -69,6 +72,9 @@ fn local(time: u64, zone: &TimeZone) -> Zoned {
 /// file: `2026/11/29/2026-11-29_18.log`.
 pub struct LogFolder {
     root: PathBuf,
+    /// The permissions a file is made with.
+    #[cfg(unix)]
+    mode: u32,
     open: Option<Open>,
     seen: HashSet<u64>,
 }
@@ -86,8 +92,21 @@ impl LogFolder {
     pub fn new(root: PathBuf) -> Self {
         Self {
             root,
+            #[cfg(unix)]
+            mode: 0o666,
             open: None,
             seen: HashSet::new(),
+        }
+    }
+
+    /// The log folder at `root`, whose files are made for their owner alone to read and write.
+    /// Nothing is made or touched until a line is written.
+    #[cfg(unix)]
+    #[must_use]
+    pub fn private(root: PathBuf) -> Self {
+        Self {
+            mode: 0o600,
+            ..Self::new(root)
         }
     }
 
@@ -106,7 +125,7 @@ impl LogFolder {
         let (date, hour) = (time.date(), time.hour());
         let open = match self.open.take() {
             Some(open) if open.date == date && open.hour == hour => open,
-            _ => open(&self.root, date, hour)?,
+            _ => self.open_hour(date, hour)?,
         };
         let open = self.open.insert(open);
         let new_session = entry
@@ -134,30 +153,31 @@ impl LogFolder {
     pub fn discard_old(&self, now: u64, zone: &TimeZone) {
         discard_old(&self.root, local(now, zone).date());
     }
+
+    /// Opens the file of an hour, making the log folder and the folders of the year, month and day
+    /// when they are not there.
+    fn open_hour(&self, date: Date, hour: i8) -> io::Result<Open> {
+        let day = day_of(&self.root, date);
+        fs::create_dir_all(&day)?;
+        let mut options = OpenOptions::new();
+        options.append(true).create(true);
+        #[cfg(unix)]
+        options.mode(self.mode);
+        let file = options.open(day.join(format!("{date}_{hour:02}.log")))?;
+        let empty = file.metadata()?.len() == 0;
+        Ok(Open {
+            date,
+            hour,
+            file,
+            empty,
+        })
+    }
 }
 
 fn day_of(root: &Path, date: Date) -> PathBuf {
     root.join(format!("{:04}", date.year()))
         .join(format!("{:02}", date.month()))
         .join(format!("{:02}", date.day()))
-}
-
-/// Opens the file of an hour, making the log folder and the folders of the year, month and day
-/// when they are not there.
-fn open(root: &Path, date: Date, hour: i8) -> io::Result<Open> {
-    let day = day_of(root, date);
-    fs::create_dir_all(&day)?;
-    let file = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(day.join(format!("{date}_{hour:02}.log")))?;
-    let empty = file.metadata()?.len() == 0;
-    Ok(Open {
-        date,
-        hour,
-        file,
-        empty,
-    })
 }
 
 /// Deletes the folders of the days more than `KEPT_MONTHS` months before `today`, and the folders
