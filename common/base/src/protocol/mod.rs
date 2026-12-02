@@ -787,26 +787,31 @@ impl From<VpnStateChange> for WrittenVpnStateChange {
 impl TryFrom<WrittenVpnStateChange> for VpnStateChange {
     type Error = DecodeError;
 
+    /// Takes the values the kind of the change needs, and refuses a change that holds a value of
+    /// another kind.
     fn try_from(written: WrittenVpnStateChange) -> Result<Self, DecodeError> {
-        let change = match (
-            written.kind,
-            written.stage,
-            written.result,
-            written.replaced,
-            written.end,
-        ) {
-            (PROGRESSED, Some(stage), None, None, None) => VpnChange::Progressed(stage),
-            (CONNECTED, None, Some(result), None, None) => VpnChange::Connected(result),
-            (REFRESHED, None, Some(result), Some(replaced), None) => {
-                VpnChange::Refreshed { replaced, result }
-            }
-            (ENDED, None, None, None, Some(facts)) => VpnChange::Ended(facts),
+        let WrittenVpnStateChange {
+            session,
+            kind,
+            mut stage,
+            mut result,
+            mut replaced,
+            mut end,
+        } = written;
+        let change = match kind {
+            PROGRESSED => VpnChange::Progressed(stage.take().ok_or(DecodeError)?),
+            CONNECTED => VpnChange::Connected(result.take().ok_or(DecodeError)?),
+            REFRESHED => VpnChange::Refreshed {
+                replaced: replaced.take().ok_or(DecodeError)?,
+                result: result.take().ok_or(DecodeError)?,
+            },
+            ENDED => VpnChange::Ended(end.take().ok_or(DecodeError)?),
             _ => return Err(DecodeError),
         };
-        Ok(Self {
-            session: written.session,
-            change,
-        })
+        if stage.is_some() || result.is_some() || replaced.is_some() || end.is_some() {
+            return Err(DecodeError);
+        }
+        Ok(Self { session, change })
     }
 }
 
