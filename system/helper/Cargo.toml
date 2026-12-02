@@ -7,5 +7,11 @@ publish.workspace = true
 name = "FortiVPNManagerHelper"
 path = "src/main.rs"
 
+[dependencies]
+fvm-common-os-api.workspace = true
+fvm-system-log.workspace = true
+fvm-system-protocol.workspace = true
+fvm-system-service.workspace = true
+
 [lints]
 workspace = true

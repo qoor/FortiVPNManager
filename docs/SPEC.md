@@ -296,6 +296,7 @@
   - 줄 구성: 시각, 수준, 출처, 세션 ID, 내용
   - 세션의 첫 줄: 앞에 빈 줄 두 개
   - OS 로그에 남기는 줄: Helper 로그 파일에도 기록
+    - 로그 준비 전 줄: OS 로그 한정
 - 시도에 속한 줄: 10자리 세션 ID 포함, Helper 로그의 실행 줄에도 같은 ID
 - 실행마다 첫 줄에 OpenConnect 라이브러리 버전
 - [모두 복사]: 로그 파일과 같은 형식, [지우기]: 화면만 비움
@@ -478,6 +479,12 @@
   - 삭제: 준비 종료 때
   - 삭제: 다운로드 실패 때
   - 삭제: 다운로드 취소 때
+- Helper 중복 실행: 거절
+  - Windows: 서비스 관리자 밖 직접 실행 시 오류 출력 후 종료
+  - macOS: 실행 중인 Helper가 있으면 새 Helper 오류 출력 후 종료
+- Helper 잠금 파일
+  - macOS: /var/run/com.qoor.FortiVPNManager.Helper.lock
+  - Helper 종료 뒤에도 유지
 - 업데이트 기록 폴더
   - macOS: /var/run/com.qoor.FortiVPNManager.Helper.update
   - Windows: C:\Program Files\FortiVPNManager\AutoUpdate

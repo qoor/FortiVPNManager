@@ -32,6 +32,7 @@ fvm-system-connection = { path = "system/connection" }
 fvm-system-log = { path = "system/log" }
 fvm-system-openconnect = { path = "system/openconnect" }
 fvm-system-protocol = { path = "system/protocol" }
+fvm-system-service = { path = "system/service" }
 fvm-user-protocol = { path = "user/protocol" }
 interprocess = "2.4"
 jiff = { version = "0.2.41", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
@@ -40,8 +41,10 @@ ring = "0.17.14"
 security-framework = "3.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+signal-hook = "0.4.6"
 system-configuration = "0.8.0"
 widestring = "1"
+windows-service = "0.8.1"
 windows-sys = "0.61"
 
 [workspace.lints.rust]

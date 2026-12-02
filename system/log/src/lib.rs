@@ -1,3 +1,5 @@
+use std::cell::Cell;
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::sync::{LazyLock, Mutex, MutexGuard};
@@ -16,6 +18,11 @@ const DISCARD_PERIOD: Duration = Duration::from_hours(24);
 
 static SYSTEM: LazyLock<Mutex<SystemLog>> = LazyLock::new(|| Mutex::new(SystemLog::helper()));
 static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
+
+thread_local! {
+    /// Whether this thread holds the recorder.
+    static RECORDING: Cell<bool> = const { Cell::new(false) };
+}
 
 /// The Helper's logs. Every feature records through it; it does not depend on the main service.
 pub struct LogManager;
@@ -60,14 +67,20 @@ impl LogManager {
         ready(&mut recorder()).helper(now(), session, level, text);
     }
 
-    /// Records a line in the OS log, and in the log folder once the logs are made ready.
+    /// Records a line in the OS log, and in the log folder once the logs are made ready unless this
+    /// thread is recording a line there.
     ///
     /// # Panics
     ///
     /// Panics if a thread panicked while it recorded.
     pub fn record_system(level: SystemLogLevel, text: &str) {
-        system(level, text);
-        if let Some(recorder) = recorder().as_mut() {
+        SYSTEM
+            .lock()
+            .expect("no thread panicked while it recorded")
+            .write(level, text);
+        if !RECORDING.get()
+            && let Some(recorder) = recorder().as_mut()
+        {
             recorder.system(now(), level, text);
         }
     }
@@ -83,10 +96,35 @@ impl LogManager {
     }
 }
 
-fn recorder() -> MutexGuard<'static, Option<Recorder>> {
-    RECORDER
+fn recorder() -> Recording {
+    let guard = RECORDER
         .lock()
-        .expect("no thread panicked while it recorded")
+        .expect("no thread panicked while it recorded");
+    RECORDING.set(true);
+    Recording(guard)
+}
+
+/// The recorder while this thread holds it.
+struct Recording(MutexGuard<'static, Option<Recorder>>);
+
+impl Deref for Recording {
+    type Target = Option<Recorder>;
+
+    fn deref(&self) -> &Option<Recorder> {
+        &self.0
+    }
+}
+
+impl DerefMut for Recording {
+    fn deref_mut(&mut self) -> &mut Option<Recorder> {
+        &mut self.0
+    }
+}
+
+impl Drop for Recording {
+    fn drop(&mut self) {
+        RECORDING.set(false);
+    }
 }
 
 fn ready(recorder: &mut Option<Recorder>) -> &mut Recorder {
@@ -100,13 +138,6 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .expect("the clock is past 1970");
     u64::try_from(since_1970.as_millis()).expect("the time fits in milliseconds")
-}
-
-fn system(level: SystemLogLevel, text: &str) {
-    SYSTEM
-        .lock()
-        .expect("no thread panicked while it wrote to the OS log")
-        .write(level, text);
 }
 
 /// A queue the lines about sessions are put into.
