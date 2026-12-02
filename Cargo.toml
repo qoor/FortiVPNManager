@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "common/base",
+    "common/io",
     "common/os-api",
     "system/connection",
     "system/helper",
@@ -25,6 +26,7 @@ block2 = "0.6.2"
 cc = "1.11"
 core-foundation = "0.10.1"
 fvm-common-base = { path = "common/base" }
+fvm-common-io = { path = "common/io" }
 fvm-common-os-api = { path = "common/os-api" }
 fvm-system-connection = { path = "system/connection" }
 fvm-system-log = { path = "system/log" }

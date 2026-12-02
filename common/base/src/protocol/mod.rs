@@ -1,5 +1,6 @@
 pub mod channel;
 pub mod encoding;
+pub mod frame;
 pub mod negotiation;
 
 use std::fmt;

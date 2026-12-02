@@ -5,7 +5,7 @@ publish.workspace = true
 
 [dependencies]
 fvm-common-base.workspace = true
-fvm-common-os-api.workspace = true
+fvm-common-io.workspace = true
 fvm-system-log.workspace = true
 serde.workspace = true
 
