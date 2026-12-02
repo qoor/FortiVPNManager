@@ -6,7 +6,9 @@
 # before any test, then run one by one in their package folder, as cargo would. The runner goes there
 # as a file too: sent on the ssh command line, a whole-workspace run passed the Windows limit on its
 # length. A run counts only if it reports every program; until then the new ones stay unrecorded, so
-# the next run starts them ahead again.
+# the next run starts them ahead again. The tests' folder there keeps the checksum of the record here
+# of what was copied: a folder without the same one gets every program and DLL again. A package folder
+# missing there ends the run before any test.
 # Usage: scripts/test-windows.sh [cargo test options, such as --package fvm-system-service]
 # It runs in this worktree's folder on the PC, kept current by sync-windows.sh, which this runs
 # first. Needs: rustup target x86_64-pc-windows-msvc, cargo-xwin, brew llvm, lld, mingw-w64,
@@ -45,10 +47,16 @@ unzip -q "$zip" '*.dll' -d "$openconnect"
 # Only files whose content changed since the last copy are sent, and the test executables among them
 # started ahead.
 state="${XDG_CACHE_HOME:-$HOME/.cache}/fvm-windows-sync/$host-$folder.tests.sha1"
+tests_dir="%USERPROFILE%\\src\\FortiVPNManager\\$folder\\.windows-tests"
+mark="$tests_dir\\record.sha1"
+there=$(ssh "$host" "(if not exist $tests_dir mkdir $tests_dir) & (if exist $mark type $mark)" | tr -d '\r\n')
 touch "$state"
 { cut -d'|' -f1 "$work/tests"; printf '%s\n' "$PWD/$openconnect"/*.dll; } | xargs shasum -a 1 | LC_ALL=C sort >"$work/now"
-LC_ALL=C comm -13 "$state" "$work/now" | cut -c43- >"$work/new"
-ssh "$host" "if not exist %USERPROFILE%\\src\\FortiVPNManager\\$folder\\.windows-tests mkdir %USERPROFILE%\\src\\FortiVPNManager\\$folder\\.windows-tests"
+if [ "$there" = "$(shasum -a 1 <"$state" | cut -c1-40)" ]; then
+    LC_ALL=C comm -13 "$state" "$work/now" | cut -c43- >"$work/new"
+else
+    cut -c43- "$work/now" >"$work/new"
+fi
 if [ -s "$work/new" ]; then
     tr '\n' '\0' <"$work/new" | xargs -0 -I{} scp -q {} "$host:src/FortiVPNManager/$folder/.windows-tests/"
 fi
@@ -67,6 +75,11 @@ $runs
     \$exe, \$package = \$_.Trim() -split '\|'
     [pscustomobject]@{ Name = \$exe; Exe = Join-Path \$root ".windows-tests\\\$exe"; Dir = Join-Path \$root \$package }
 })
+\$missing = @(\$tests | Where-Object { -not (Test-Path -LiteralPath \$_.Dir -PathType Container) })
+if (\$missing.Count) {
+    foreach (\$test in \$missing) { "package folder missing: {0}" -f \$test.Dir }
+    exit 1
+}
 \$started = foreach (\$test in \$tests | Where-Object { \$new -contains \$_.Name }) {
     \$start = New-Object System.Diagnostics.ProcessStartInfo \$test.Exe
     \$start.WorkingDirectory = \$test.Dir
@@ -99,5 +112,7 @@ if ! LC_ALL=C tr -d '\r' <"$work/output" | grep -q "^windows tests: $programs pr
     echo "test-windows: the run on $host did not report all $programs test programs" >&2
     exit 1
 fi
+shasum -a 1 <"$work/now" | cut -c1-40 >"$work/mark"
+scp -q "$work/mark" "$host:src/FortiVPNManager/$folder/.windows-tests/record.sha1"
 mv "$work/now" "$state"
 exit $code
