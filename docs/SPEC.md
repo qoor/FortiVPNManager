@@ -307,7 +307,6 @@
 - 중지: logout은 openconnect 처리
   - 중지 후 10초 안에 끝나지 않은 세션: logout 없이 종료로 처리
   - logout 없이 종료로 처리한 뒤: 새 연결 가능
-- Helper 내부 멈춤: 30초 응답 없으면 Helper 재시작
 - macOS 앱 업데이트: 연결이 없을 때 새 Helper로 교체
 - 네트워크 설정: 서버가 준 IPv4 분할 터널 값의 Helper 적용
   - IPv6·WINS 값: 미적용
