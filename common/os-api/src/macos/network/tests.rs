@@ -1,5 +1,3 @@
-use std::sync::mpsc;
-
 use super::*;
 
 /// A service's IPv4 state, as the network settings hold it.
@@ -126,28 +124,4 @@ fn the_dns_settings_hold_the_servers_and_the_domains() {
 #[test]
 fn a_watch_stops_at_once_after_it_starts() {
     Watch::start(|| {}).unwrap().stop();
-}
-
-#[test]
-#[ignore = "needs someone to unplug the network the device is on, or remove its device"]
-fn a_change_of_the_network_the_device_is_on_is_told() {
-    let (told, tell) = mpsc::channel();
-    let watch = Watch::start(move || {
-        let _ = told.send(());
-    })
-    .unwrap();
-    let first = primary_network().unwrap().unwrap();
-    println!("on {first:?}: unplug its cable or remove its device");
-    loop {
-        tell.recv().unwrap();
-        let now = primary_network().unwrap();
-        println!("told of a change, now on {now:?}");
-        let moved = now
-            .as_ref()
-            .is_none_or(|now| (&now.device, now.router) != (&first.device, first.router));
-        if moved {
-            break;
-        }
-    }
-    watch.stop();
 }
