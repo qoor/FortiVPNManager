@@ -135,6 +135,8 @@
 - 장애·버그 분석: root-cause skill
 
 # 코드 리뷰
-- 별도 지시가 없을 경우 기본 scoped-review skill 기준으로 코드 리뷰 진행
+- 별도 지시가 없을 경우 코드 리뷰 시작: 매번 scoped-review skill 호출
+  - 적용 대상: 첫 리뷰, 재리뷰, 같은 세션의 이전 실행 여부 무관
+- 내장 code-review skill 직접 호출 금지: scoped-review 절차 안에서만 호출
 - 테스트 통과 후 별도 리뷰 생략 요청이 없을 시 코드 리뷰 진행
 - 테스트 통과 전 리뷰 금지
