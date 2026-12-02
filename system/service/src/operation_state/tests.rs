@@ -47,11 +47,15 @@ fn manager(folder: &Path) -> (OperationStateManager, Receiver<ServiceMessage>) {
     (manager, reported)
 }
 
-fn tunnel_settings(session: u64) -> OperationRecord {
-    OperationRecord::TunnelSettings(TunnelSettingsRecord {
+fn settings_record(session: u64) -> TunnelSettingsRecord {
+    TunnelSettingsRecord {
         session: SessionId(session),
         dns: None,
-    })
+    }
+}
+
+fn tunnel_settings(session: u64) -> OperationRecord {
+    OperationRecord::TunnelSettings(settings_record(session))
 }
 
 fn exception_routes() -> OperationRecord {
@@ -119,27 +123,24 @@ fn a_record_that_was_forgotten_is_not_reported() {
     earlier.save(tunnel_settings(43));
     earlier.save(exception_routes());
 
-    earlier.forget(&tunnel_settings(42));
+    earlier.forget(&settings_record(42));
     assert_eq!(
         reported_later(&folder),
         ["tunnel settings 43", "exception routes"]
     );
-    earlier.forget(&exception_routes());
-    assert_eq!(reported_later(&folder), ["tunnel settings 43"]);
-    earlier.forget(&tunnel_settings(43));
-    assert_eq!(reported_later(&folder), [""; 0]);
+    earlier.forget(&settings_record(43));
+    assert_eq!(reported_later(&folder), ["exception routes"]);
 }
 
 #[test]
 fn forgetting_a_record_that_is_not_kept_leaves_the_others() {
     let folder = TestFolder::new("not-kept");
     let (earlier, _reported) = manager(&folder);
-    earlier.forget(&tunnel_settings(42));
-    earlier.forget(&exception_routes());
+    earlier.forget(&settings_record(42));
     assert_eq!(reported_later(&folder), [""; 0]);
 
     earlier.save(tunnel_settings(43));
-    earlier.forget(&tunnel_settings(42));
+    earlier.forget(&settings_record(42));
     assert_eq!(reported_later(&folder), ["tunnel settings 43"]);
 }
 
@@ -337,7 +338,7 @@ fn work_is_done_in_the_order_it_was_put_in_until_the_manager_is_told_to_stop() {
     let (earlier, _reported) = manager(&folder);
     earlier.push(OperationStateWork::Save(tunnel_settings(42)));
     earlier.push(OperationStateWork::Save(tunnel_settings(43)));
-    earlier.push(OperationStateWork::Forget(tunnel_settings(42)));
+    earlier.push(OperationStateWork::Forget(settings_record(42)));
     earlier.push(OperationStateWork::Save(exception_routes()));
     earlier.push(OperationStateWork::Stop);
     earlier.push(OperationStateWork::Save(tunnel_settings(44)));

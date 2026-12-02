@@ -235,6 +235,17 @@ fn the_states_and_stages_of_a_session_have_their_fixed_numbers() {
 }
 
 #[test]
+fn the_routes_of_the_traffic_have_their_fixed_numbers() {
+    let routes = [TunnelRoute::Kept, TunnelRoute::Changed, TunnelRoute::Lost];
+    for (route, number) in routes.into_iter().zip(1..) {
+        assert_eq!(u8::from(route), number);
+        assert_eq!(TunnelRoute::try_from(number).unwrap(), route);
+    }
+    assert!(TunnelRoute::try_from(0).is_err());
+    assert!(TunnelRoute::try_from(4).is_err());
+}
+
+#[test]
 fn the_values_of_a_connection_result_have_their_fixed_numbers() {
     let ends = [
         ConnectEnd::Connected,
@@ -348,6 +359,10 @@ fn each_kind_of_vpn_state_change_has_its_fixed_form() {
             VpnChange::Ended(end_facts()),
             format!(r#"{{"session":43,"kind":4,"end":{end}}}"#),
         ),
+        (
+            VpnChange::RouteChanged(TunnelRoute::Changed),
+            r#"{"session":43,"kind":5,"route":2}"#.to_owned(),
+        ),
     ] {
         let change = VpnStateChange {
             session: SessionId(43),
@@ -363,7 +378,11 @@ fn a_vpn_state_change_without_the_values_of_its_kind_is_refused() {
     let result = r#"{"outcome":2,"tunnel":null}"#;
     for refused in [
         r#"{"session":43,"kind":0,"stage":1}"#.to_owned(),
-        r#"{"session":43,"kind":5,"stage":1}"#.to_owned(),
+        r#"{"session":43,"kind":6,"stage":1}"#.to_owned(),
+        r#"{"session":43,"kind":5}"#.to_owned(),
+        r#"{"session":43,"kind":5,"stage":1,"route":2}"#.to_owned(),
+        r#"{"session":43,"kind":1,"stage":1,"route":2}"#.to_owned(),
+        r#"{"session":43,"kind":5,"route":4}"#.to_owned(),
         r#"{"session":43,"kind":1}"#.to_owned(),
         format!(r#"{{"session":43,"kind":1,"stage":1,"result":{result}}}"#),
         format!(r#"{{"session":43,"kind":2,"stage":1,"result":{result}}}"#),

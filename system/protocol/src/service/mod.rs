@@ -3,7 +3,7 @@ use std::sync::mpsc::Sender;
 
 use fvm_common_base::protocol::{
     AppRequest, AppResponse, ConnectResult, ExceptionRouteStateChange, Ipv4Network, LogLine,
-    SessionEndFacts, SessionId, SessionStage, TunnelSetupStep,
+    SessionEndFacts, SessionId, SessionStage, TunnelRoute, TunnelSetupStep,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -65,6 +65,7 @@ impl From<LogLine> for ServiceMessage {
 pub struct AppId(pub u64);
 
 /// Who sent a request.
+#[derive(Clone, Copy)]
 pub struct Requester {
     pub app: AppId,
     /// The user the app runs as, as the OS names it on the connection.
@@ -204,18 +205,6 @@ impl From<WrittenExceptionRoutes> for ExceptionRoutesRecord {
 pub struct TunnelRouteState {
     pub session: SessionId,
     pub route: TunnelRoute,
-}
-
-/// Where the system's traffic goes, measured against the gateway a tunnel was set up on: the
-/// router of the network the device was on, and the device that reaches it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum TunnelRoute {
-    /// By that gateway.
-    Kept,
-    /// By another gateway.
-    Changed,
-    /// Nowhere: the device is on no network.
-    Lost,
 }
 
 /// Where the device is and which targets of the exception rules could not be given a route.

@@ -728,6 +728,9 @@ pub enum VpnChange {
     },
     /// The session ended.
     Ended(SessionEndFacts),
+    /// The system's traffic was found to go by the gateway the session's tunnel was set up on, by
+    /// another, or by none.
+    RouteChanged(TunnelRoute),
 }
 
 /// A VPN state change as a message holds it: the kind of the change and the values of that kind.
@@ -744,12 +747,15 @@ struct WrittenVpnStateChange {
     replaced: Option<SessionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     end: Option<SessionEndFacts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    route: Option<TunnelRoute>,
 }
 
 const PROGRESSED: u8 = 1;
 const CONNECTED: u8 = 2;
 const REFRESHED: u8 = 3;
 const ENDED: u8 = 4;
+const ROUTE_CHANGED: u8 = 5;
 
 impl From<VpnStateChange> for WrittenVpnStateChange {
     fn from(change: VpnStateChange) -> Self {
@@ -760,6 +766,7 @@ impl From<VpnStateChange> for WrittenVpnStateChange {
             result: None,
             replaced: None,
             end: None,
+            route: None,
         };
         match change.change {
             VpnChange::Progressed(stage) => {
@@ -779,6 +786,10 @@ impl From<VpnStateChange> for WrittenVpnStateChange {
                 written.kind = ENDED;
                 written.end = Some(facts);
             }
+            VpnChange::RouteChanged(route) => {
+                written.kind = ROUTE_CHANGED;
+                written.route = Some(route);
+            }
         }
         written
     }
@@ -797,6 +808,7 @@ impl TryFrom<WrittenVpnStateChange> for VpnStateChange {
             mut result,
             mut replaced,
             mut end,
+            mut route,
         } = written;
         let change = match kind {
             PROGRESSED => VpnChange::Progressed(stage.take().ok_or(DecodeError)?),
@@ -806,9 +818,15 @@ impl TryFrom<WrittenVpnStateChange> for VpnStateChange {
                 result: result.take().ok_or(DecodeError)?,
             },
             ENDED => VpnChange::Ended(end.take().ok_or(DecodeError)?),
+            ROUTE_CHANGED => VpnChange::RouteChanged(route.take().ok_or(DecodeError)?),
             _ => return Err(DecodeError),
         };
-        if stage.is_some() || result.is_some() || replaced.is_some() || end.is_some() {
+        if stage.is_some()
+            || result.is_some()
+            || replaced.is_some()
+            || end.is_some()
+            || route.is_some()
+        {
             return Err(DecodeError);
         }
         Ok(Self { session, change })
@@ -846,6 +864,40 @@ impl TryFrom<u8> for SessionStage {
             2 => Ok(Self::OtpPrompted),
             3 => Ok(Self::Authenticated),
             4 => Ok(Self::Connected),
+            _ => Err(DecodeError),
+        }
+    }
+}
+
+/// Where the system's traffic goes, measured against the gateway a session's tunnel was set up
+/// on: the router of the network the device was on, and the device that reaches it. It has a
+/// number in a message.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+#[repr(u8)]
+pub enum TunnelRoute {
+    /// By that gateway.
+    Kept = 1,
+    /// By another gateway.
+    Changed = 2,
+    /// Nowhere: the device is on no network.
+    Lost = 3,
+}
+
+impl From<TunnelRoute> for u8 {
+    fn from(route: TunnelRoute) -> Self {
+        route as Self
+    }
+}
+
+impl TryFrom<u8> for TunnelRoute {
+    type Error = DecodeError;
+
+    fn try_from(number: u8) -> Result<Self, DecodeError> {
+        match number {
+            1 => Ok(Self::Kept),
+            2 => Ok(Self::Changed),
+            3 => Ok(Self::Lost),
             _ => Err(DecodeError),
         }
     }

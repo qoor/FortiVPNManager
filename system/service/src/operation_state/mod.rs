@@ -23,8 +23,8 @@ pub enum OperationStateWork {
     CheckLeftovers,
     /// Write the record of something a feature created.
     Save(OperationRecord),
-    /// Remove the record of something that was cleaned up.
-    Forget(OperationRecord),
+    /// Remove the record of tunnel settings that were undone.
+    Forget(TunnelSettingsRecord),
     Stop,
 }
 
@@ -159,29 +159,14 @@ impl OperationStateManager {
         }
     }
 
-    fn forget(&self, record: &OperationRecord) {
-        match record {
-            OperationRecord::TunnelSettings(record) => {
-                let forgotten =
-                    self.change_state(|state| state.forget_tunnel_settings(record.session));
-                if let Err(error) = forgotten {
-                    LogManager::record_helper(
-                        Some(record.session),
-                        LogLevel::Error,
-                        &format!("the record of the tunnel settings cannot be removed: {error}"),
-                    );
-                }
-            }
-            OperationRecord::ExceptionRoutes(_) => {
-                let forgotten = self.change_state(|state| state.exception_routes = None);
-                if let Err(error) = forgotten {
-                    LogManager::record_helper(
-                        None,
-                        LogLevel::Error,
-                        &format!("the record of the exception routes cannot be removed: {error}"),
-                    );
-                }
-            }
+    fn forget(&self, record: &TunnelSettingsRecord) {
+        let forgotten = self.change_state(|state| state.forget_tunnel_settings(record.session));
+        if let Err(error) = forgotten {
+            LogManager::record_helper(
+                Some(record.session),
+                LogLevel::Error,
+                &format!("the record of the tunnel settings cannot be removed: {error}"),
+            );
         }
     }
 

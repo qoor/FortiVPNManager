@@ -145,6 +145,7 @@ version = "0.0.0"
 dependencies = [
  "fvm-common-base",
  "fvm-common-os-api",
+ "fvm-system-connection",
  "fvm-system-log",
  "fvm-system-protocol",
  "ring",

@@ -26,6 +26,7 @@ cc = "1.11"
 core-foundation = "0.10.1"
 fvm-common-base = { path = "common/base" }
 fvm-common-os-api = { path = "common/os-api" }
+fvm-system-connection = { path = "system/connection" }
 fvm-system-log = { path = "system/log" }
 fvm-system-openconnect = { path = "system/openconnect" }
 fvm-system-protocol = { path = "system/protocol" }

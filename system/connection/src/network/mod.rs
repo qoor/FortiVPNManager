@@ -11,14 +11,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use fvm_common_base::protocol::{
     AppResponse, DeviceNetwork, ExceptionRouteStateChange, ExceptionRulesReadRequest,
     ExceptionRulesReadResponse, ExceptionRulesWriteRequest, ExceptionRulesWriteResponse,
-    Ipv4Network, LogLevel, SessionId, TunnelSetupStep,
+    Ipv4Network, LogLevel, SessionId, TunnelRoute, TunnelSetupStep,
 };
 use fvm_common_base::validation::check_exception_rules;
 use fvm_common_os_api::network::{self, Added, Dns, PrimaryNetwork, Route, Watch};
 use fvm_system_log::LogManager;
 use fvm_system_protocol::service::{
     ExceptionRoute, ExceptionRouteState, ExceptionRoutesRecord, Requester, ServiceClient,
-    ServiceMessage, SessionEnd, TunnelRoute, TunnelRouteState, TunnelSettingsRecord, TunnelSetup,
+    ServiceMessage, SessionEnd, TunnelRouteState, TunnelSettingsRecord, TunnelSetup,
     TunnelSetupFailure, TunnelSetupOutcome,
 };
 
