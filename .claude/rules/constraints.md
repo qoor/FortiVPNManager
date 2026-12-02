@@ -82,19 +82,53 @@ paths:
 - 등록되지 않은 이름으로의 연결: 메시지를 보내기 전에도 종료 통지 수신
 - XPC 연결의 수신 처리가 끝나지 않은 동안: 그 연결의 보내기도 정지
   - 실측: 수신이 멈춘 연결에서 약 7개 뒤부터 미전달, 수신 재개 후 전부 전달
-- 상대가 받지 않아 밀린 메시지가 있는 XPC 연결: send barrier 블록 미실행
+- 상대 수신 큐가 찬 XPC 연결: send barrier 블록 미실행
   - 닫기를 barrier에 둔 연결: 상대가 받을 때까지 미종료
   - 닫은 쪽에 밀린 메시지와 연결 잔류
 - 끝난 XPC 연결과 보낸 메시지가 없는 XPC 연결: send barrier 블록 실행
 - XPC 응답과 Helper→앱 메시지(event·output) 사이 순서 미보장
+- XPC 연결 일시 정지(xpc_connection_suspend): 처리기 호출과 송신 큐의 메시지 전송 모두 중지
+  - 근거: macOS SDK xpc/connection.h
+- send barrier: 송신 큐 기준으로 앞선 송신 뒤에 실행
+  - 실행 시점: 앞선 송신의 송신 큐 이탈 시, 상대 수신 전
+  - 근거: macOS SDK xpc/connection.h
+  - 실측: 수신이 멈춘 연결에서 barrier 기준 9~13개 송신 완료
 
 ## Windows
-- 시스템 계정 전용 권한의 named pipe: 다른 계정의 프로그램은 같은 이름의 연결 지점 추가 생성 불가
+- 스레드의 입출력 대기 확인(GetThreadIOPendingFlag): 입출력이 없는 스레드도 대기 중으로 응답
+  - 실측: Windows 10.0.26300, 빈 스레드 1000개 중 999개
+
+### named pipe
+- 실측 환경: Windows 10.0.26300
+- 시스템 계정 전용 권한의 pipe: 다른 계정의 프로그램은 같은 이름의 연결 지점 추가 생성 불가
 - 연결 직후 끊은 클라이언트: interprocess의 접속 받기가 오류 없이 다음 연결 대기
-- named pipe의 flush: 상대가 보낸 내용을 다 읽을 때까지 대기
-  - flush 없이 닫은 named pipe: 상대가 읽지 않은 내용 폐기 가능
+- interprocess 서버 pipe: overlapped 방식으로 생성
+  - 근거: interprocess 2.4 소스
+- flush: 상대가 보낸 내용을 다 읽을 때까지 대기
+  - flush 없이 닫은 pipe: 상대가 읽지 않은 내용 폐기 가능
   - 근거: interprocess 문서
   - 실측 없음
+- 송신 시간 제한 설정: 없음
+  - 근거: Microsoft CreateNamedPipe·SetNamedPipeHandleState 문서
+- 버퍼가 가득 찬 쓰기: 상대가 읽을 때까지 미완료
+  - 동기 쓰기: 대기
+  - overlapped 쓰기: 미완료 상태로 즉시 반환
+  - 근거: Microsoft CreateNamedPipe·WriteFile 문서
+  - 실측: 읽지 않는 상대에게 pipe 버퍼의 2배 쓰기 시 미완료
+- 요청한 버퍼 크기(1MiB + 4바이트): 적용됨
+  - 실측: 최대 길이 메시지 뒤 다음 송신 성공, 512바이트 요청 시 실패
+- 쓰기 대기 중 상대가 연결을 닫음: 그 쓰기 ERROR_BROKEN_PIPE로 실패
+  - 실측
+- 상대가 이미 닫은 pipe의 읽기: 시작 단계에서 실패
+  - 실측
+- byte 모드의 0바이트 쓰기: 상대의 대기 중인 읽기 미종료
+  - ReadFile 문서: pipe의 TRUE + 0바이트는 상대의 0바이트 쓰기
+  - 실측
+- overlapped 쓰기의 버퍼와 OVERLAPPED 구조: 쓰기 완료까지 유지 필요
+  - pipe 핸들 닫기 전 진행 중 I/O 취소·완료 대기 필요
+  - 근거: Microsoft WriteFile 문서
+- PIPE_NOWAIT: LAN Manager 2.0 호환용, 비동기 목적 사용 금지 권고
+  - 근거: Microsoft CreateNamedPipe 문서
 
 # 로그
 

@@ -13,7 +13,7 @@ use fvm_common_base::protocol::{
     AppRequest, AppResponse, ChannelMessage, HelperStopping, LogLevel, LogLine, StateChange,
     UpdateInstallResponse, UpdatePrepareResponse, UpdateRefusal, UpdateRefusalReason,
 };
-use fvm_common_os_api::connection::{Connection, Listener};
+use fvm_common_io::{Connection, Listener};
 use fvm_system_log::LogManager;
 
 use crate::service::{AppId, Requester, ServiceClient, ServiceMessage};

@@ -83,6 +83,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fvm-common-io"
+version = "0.0.0"
+dependencies = [
+ "fvm-common-base",
+ "fvm-common-os-api",
+]
+
+[[package]]
 name = "fvm-common-os-api"
 version = "0.0.0"
 dependencies = [
@@ -134,7 +142,7 @@ name = "fvm-system-protocol"
 version = "0.0.0"
 dependencies = [
  "fvm-common-base",
- "fvm-common-os-api",
+ "fvm-common-io",
  "fvm-system-log",
  "serde",
 ]

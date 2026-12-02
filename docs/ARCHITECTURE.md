@@ -153,6 +153,7 @@ Helper   main 진입 (system/helper)
 | 공용 기반 | `base` | `validation` | 유효성 검사 |
 | 공용 기반 | `base` | `protocol` | 앱과 Helper 사이 통신 메시지 구조 |
 | 공용 기반 | `base` | `log` | 로그 폴더 구조 |
+| 공용 I/O | `io` | `lib.rs` | I/O 이벤트 처리 |
 | OS API | `os-api` | `macos` | macOS API |
 | OS API | `os-api` | `windows` | Windows API |
 
@@ -161,6 +162,11 @@ Helper   main 진입 (system/helper)
   - 영역별 역할: 클라이언트 또는 서버
 - OS API: 두 OS 모듈에 같은 이름과 같은 함수 선언
   - 쓰는 쪽: OS 구분 없이 호출
+- 채널의 OS별 기술: OS API의 `transport` 모듈
+  - macOS: XPC
+  - Windows: named pipe
+- 공용 I/O: OS 의존 부분 없음
+  - 내용: I/O 이벤트 루프, 송신 대기열, 백프레셔
 
 # 7. 디렉토리 구조
 - 번호: `docs/FEATURES.md`의 헤더 번호
@@ -282,6 +288,9 @@ common/                          공용
       validation/mod.rs          유효성 검사
       protocol/mod.rs            통신 메시지 구조
       log/mod.rs                 로그 폴더 구조
+  io/                            공용 I/O
+    src/
+      lib.rs                     I/O 이벤트 처리
   os-api/                        OS API
     src/
       lib.rs
@@ -317,6 +326,7 @@ packaging/                       설치 패키지
 | 사용자 | `fvm-user-protocol` | `user/protocol` | 라이브러리 |
 | 사용자 | `fvm-user-log` | `user/log` | 라이브러리 |
 | 공용 | `fvm-common-base` | `common/base` | 라이브러리 |
+| 공용 | `fvm-common-io` | `common/io` | 라이브러리 |
 | 공용 | `fvm-common-os-api` | `common/os-api` | 라이브러리 |
 
 - 이름 규칙: `fvm-영역-디렉토리`
