@@ -89,6 +89,19 @@ fn a_line_has_its_time_level_source_session_and_text() {
         ),
         "2026-11-30T00:00:00.000+09:00 [error] [helper] the log file cannot be written"
     );
+    assert_eq!(
+        line(
+            &Entry {
+                time: at("2026-11-29T09:10:05.161Z"),
+                level: LogLevel::Info,
+                source: LogSource::App,
+                session: Some(SessionId(123_456_789)),
+                text: "Connecting",
+            },
+            &zone()
+        ),
+        "2026-11-29T18:10:05.161+09:00 [info] [app] 0123456789 Connecting"
+    );
 }
 
 #[test]

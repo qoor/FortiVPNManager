@@ -2,6 +2,7 @@ use std::ffi::{CStr, c_char, c_void};
 
 const SUBSYSTEM: &CStr = c"com.qoor.FortiVPNManager";
 const HELPER: &CStr = c"helper";
+const APP: &CStr = c"app";
 
 // SAFETY: the declarations are those of <os/log.h>, with the log object as an untyped pointer, and
 // `__dso_handle` is the symbol the linker gives every program for its own image.
@@ -47,6 +48,14 @@ impl SystemLog {
     pub fn helper() -> Self {
         // SAFETY: both names are C strings that live through the call.
         let log = unsafe { os_log_create(SUBSYSTEM.as_ptr(), HELPER.as_ptr()) };
+        Self { log }
+    }
+
+    /// Opens the app's part of the OS log.
+    #[must_use]
+    pub fn app() -> Self {
+        // SAFETY: both names are C strings that live through the call.
+        let log = unsafe { os_log_create(SUBSYSTEM.as_ptr(), APP.as_ptr()) };
         Self { log }
     }
 

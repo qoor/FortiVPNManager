@@ -9,6 +9,7 @@ use windows_sys::Win32::System::EventLog::{
 };
 
 const HELPER: &U16CStr = u16cstr!("FortiVPNManager Helper");
+const APP: &U16CStr = u16cstr!("FortiVPNManager");
 /// The ID every line has in the event log.
 const EVENT: u32 = 1;
 
@@ -34,6 +35,12 @@ impl SystemLog {
     #[must_use]
     pub fn helper() -> Self {
         Self::open(HELPER)
+    }
+
+    /// Opens the app's part of the OS log.
+    #[must_use]
+    pub fn app() -> Self {
+        Self::open(APP)
     }
 
     fn open(source: &U16CStr) -> Self {
