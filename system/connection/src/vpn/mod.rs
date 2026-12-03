@@ -439,8 +439,7 @@ impl VpnConnectionManager {
                         Some(replaced),
                         LogLevel::Error,
                         &format!(
-                            "the tunnel settings of session {} took the routes and the DNS \
-                             settings of the session",
+                            "the tunnel settings of session {} took the routes of the session",
                             outcome.session
                         ),
                     );
@@ -689,8 +688,9 @@ fn problem_text(problem: TunnelProblem) -> &'static str {
         TunnelProblem::Mtu => "the MTU",
         TunnelProblem::Network => "a network of the tunnel",
         TunnelProblem::FullTunnel => "the tunnel takes all traffic",
-        TunnelProblem::DnsServer => "a DNS server",
         TunnelProblem::Gateway => "the gateway's address",
+        TunnelProblem::ExcludedNetworks => "the gateway excluded networks from the tunnel",
+        TunnelProblem::GatewayInTunnel => "the tunnel takes the VPN server's address",
     }
 }
 

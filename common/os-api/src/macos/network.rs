@@ -22,8 +22,6 @@ const IFCONFIG: &str = "/sbin/ifconfig";
 const ROUTE: &str = "/sbin/route";
 /// The name this product's calls to the network settings go by.
 const CALLER: &str = "com.qoor.FortiVPNManager.Helper";
-/// The network service a tunnel's DNS settings are written under.
-const DNS_SERVICE: &str = "com.qoor.FortiVPNManager.Helper.VPN";
 const GLOBAL_IPV4: &str = "State:/Network/Global/IPv4";
 const SERVICES_IPV4: &str = "State:/Network/Service/[^/]+/IPv4";
 
@@ -57,15 +55,6 @@ pub enum Added {
     New,
     /// The same route was in the table already, put there by someone else.
     AlreadyThere,
-}
-
-/// The DNS settings of a tunnel.
-pub struct Dns {
-    pub servers: Vec<Ipv4Addr>,
-    /// The domains a short name is tried in.
-    pub search_domains: Vec<String>,
-    /// The domains whose names the servers answer.
-    pub match_domains: Vec<String>,
 }
 
 /// The network the device is on: the primary network service's; none when it is on no IPv4
@@ -182,59 +171,6 @@ pub fn delete_route(route: &Route) -> io::Result<()> {
 /// Returns the error when the system does not change the route.
 pub fn move_route(_from: &Route, to: &Route) -> io::Result<()> {
     change_route("change", to)
-}
-
-/// Where the DNS settings of the tunnel device `device` are written: the network service of this
-/// product's tunnels.
-///
-/// # Errors
-///
-/// Returns no error on macOS.
-pub fn dns_target(_device: &str) -> io::Result<String> {
-    Ok(DNS_SERVICE.to_owned())
-}
-
-/// Writes `dns` under `target`, in place of what is there.
-///
-/// # Errors
-///
-/// Returns the error when the network settings do not take them.
-pub fn set_dns(target: &str, dns: &Dns) -> io::Result<()> {
-    let store = store()?;
-    if !store.set(service_key(target, "DNS").as_str(), dns_entity(dns)) {
-        return Err(io::Error::other("the DNS settings cannot be written"));
-    }
-    Ok(())
-}
-
-/// `dns` as the DNS entity of a network service.
-fn dns_entity(dns: &Dns) -> Values {
-    let strings = |values: &[String]| {
-        let values: Vec<CFString> = values.iter().map(|value| CFString::new(value)).collect();
-        CFArray::from_CFTypes(&values).as_CFType()
-    };
-    let servers: Vec<String> = dns.servers.iter().map(ToString::to_string).collect();
-    let mut entries = vec![(CFString::new("ServerAddresses"), strings(&servers))];
-    if !dns.search_domains.is_empty() {
-        entries.push((CFString::new("SearchDomains"), strings(&dns.search_domains)));
-    }
-    if !dns.match_domains.is_empty() {
-        entries.push((
-            CFString::new("SupplementalMatchDomains"),
-            strings(&dns.match_domains),
-        ));
-    }
-    CFDictionary::from_CFType_pairs(&entries).to_untyped()
-}
-
-/// Removes the DNS settings written under `target`. Settings that are not there count as removed.
-///
-/// # Errors
-///
-/// Returns the error when the network settings cannot be reached.
-pub fn clear_dns(target: &str) -> io::Result<()> {
-    store()?.remove(service_key(target, "DNS").as_str());
-    Ok(())
 }
 
 /// Watches the network the device is on: `notify` is called each time the IPv4 settings of the

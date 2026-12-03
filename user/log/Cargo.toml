@@ -6,7 +6,6 @@ publish.workspace = true
 [dependencies]
 fvm-common-base.workspace = true
 fvm-common-os-api.workspace = true
-jiff.workspace = true
 
 [lints]
 workspace = true

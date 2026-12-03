@@ -9,31 +9,24 @@ fn network(text: &str) -> Ipv4Network {
 fn split() -> IpInfo {
     IpInfo {
         address: Some("10.212.134.200".to_owned()),
-        dns: vec!["10.10.0.53".to_owned()],
-        domain: Some("corp.example.com example.com".to_owned()),
         mtu: 1354,
         split_includes: vec![
             "10.10.0.0/255.255.0.0".to_owned(),
             "172.16.5.10/255.255.255.255".to_owned(),
         ],
-        split_excludes: vec!["10.10.99.0/24".to_owned()],
         gateway: Some("203.0.113.10".to_owned()),
         ..IpInfo::default()
     }
 }
 
 fn converted(settings: &IpInfo) -> TunnelSetup {
-    let (setup, _) = setup(SessionId(42), "utun5".to_owned(), settings);
-    setup.ok().unwrap()
+    setup(SessionId(42), "utun5".to_owned(), settings)
+        .ok()
+        .unwrap()
 }
 
 fn problem(settings: &IpInfo) -> Option<TunnelProblem> {
-    let (setup, _) = setup(SessionId(42), "utun5".to_owned(), settings);
-    setup.err()
-}
-
-fn left_out(settings: &IpInfo) -> Vec<String> {
-    setup(SessionId(42), "utun5".to_owned(), settings).1
+    setup(SessionId(42), "utun5".to_owned(), settings).err()
 }
 
 #[test]
@@ -41,7 +34,6 @@ fn a_split_tunnel_is_taken_as_the_gateway_gave_it() {
     let setup = converted(&split());
     assert_eq!(setup.session, SessionId(42));
     assert_eq!(setup.device, "utun5");
-    assert_eq!(setup.server, Ipv4Addr::new(203, 0, 113, 10));
     assert_eq!(setup.address, Ipv4Addr::new(10, 212, 134, 200));
     assert_eq!(setup.prefix_length, 32);
     assert_eq!(setup.mtu, 1354);
@@ -49,11 +41,6 @@ fn a_split_tunnel_is_taken_as_the_gateway_gave_it() {
         setup.routes,
         [network("10.10.0.0/16"), network("172.16.5.10/32")]
     );
-    assert_eq!(setup.excluded, [network("10.10.99.0/24")]);
-    assert_eq!(setup.dns.servers, [Ipv4Addr::new(10, 10, 0, 53)]);
-    assert_eq!(setup.dns.domains, ["corp.example.com", "example.com"]);
-    assert_eq!(setup.dns.split_domains, [""; 0]);
-    assert_eq!(left_out(&split()), [""; 0]);
 }
 
 #[test]
@@ -145,42 +132,35 @@ fn a_value_that_cannot_be_read_names_the_problem() {
     for network in ["10.50.0.0/40", "10.50.0", "10.50.0.0/255.0.255.0"] {
         let network = network.to_owned();
         assert_eq!(
-            problem_after(|settings| settings.split_includes.push(network.clone())),
-            Some(TunnelProblem::Network)
-        );
-        assert_eq!(
-            problem_after(|settings| settings.split_excludes.push(network)),
+            problem_after(|settings| settings.split_includes.push(network)),
             Some(TunnelProblem::Network)
         );
     }
+}
+
+#[test]
+fn a_tunnel_the_gateway_excluded_ipv4_networks_from_cannot_be_used() {
     assert_eq!(
-        problem_after(|settings| settings.dns.push("dns.example.com".to_owned())),
-        Some(TunnelProblem::DnsServer)
+        problem_after(|settings| settings.split_excludes.push("10.10.99.0/24".to_owned())),
+        Some(TunnelProblem::ExcludedNetworks)
     );
 }
 
 #[test]
-fn the_ipv6_and_wins_values_are_left_out_with_a_line_each() {
+fn a_tunnel_that_takes_what_goes_to_the_gateway_cannot_be_used() {
+    assert_eq!(
+        problem_after(|settings| settings.split_includes.push("203.0.113.0/24".to_owned())),
+        Some(TunnelProblem::GatewayInTunnel)
+    );
+}
+
+#[test]
+fn the_ipv6_networks_are_left_out() {
     let mut settings = split();
-    settings.address6 = Some("2001:db8::5".to_owned());
-    settings.netmask6 = Some("2001:db8::/64".to_owned());
     settings.split_includes.push("2001:db8:1::/48".to_owned());
     settings.split_excludes.push("2001:db8:2::/48".to_owned());
-    settings.dns.push("2001:db8::53".to_owned());
-    settings.nbns = vec!["10.10.0.20".to_owned()];
-    let setup = converted(&settings);
-    assert_eq!(setup.routes.len(), 2);
-    assert_eq!(setup.excluded.len(), 1);
-    assert_eq!(setup.dns.servers.len(), 1);
     assert_eq!(
-        left_out(&settings),
-        [
-            "the IPv6 address 2001:db8::5 is not applied",
-            "the IPv6 network 2001:db8::/64 is not applied",
-            "the WINS server 10.10.0.20 is not applied",
-            "the IPv6 network 2001:db8:1::/48 is not applied",
-            "the IPv6 network 2001:db8:2::/48 is not applied",
-            "the IPv6 DNS server 2001:db8::53 is not applied",
-        ]
+        converted(&settings).routes,
+        [network("10.10.0.0/16"), network("172.16.5.10/32")]
     );
 }

@@ -107,14 +107,8 @@ fn a_line_of_the_helper_is_written_as_it_was_sent() {
     let root = TestFolder::new("helper");
     let mut log = Recorder::new(root.to_path_buf());
     log.app(TIME, SessionId(7), LogLevel::Info, "a");
-    log.helper(
-        TIME + 5,
-        sent(TIME, 7, LogSource::Vpn, LogLevel::Error, "b"),
-    );
-    log.helper(
-        TIME + 5,
-        sent(TIME + 1, 8, LogSource::Helper, LogLevel::Info, "c"),
-    );
+    log.record(sent(TIME, 7, LogSource::Vpn, LogLevel::Error, "b"));
+    log.record(sent(TIME + 1, 8, LogSource::Helper, LogLevel::Info, "c"));
     assert_eq!(
         written(&root),
         line(TIME, LogLevel::Info, LogSource::App, 7, "a")
@@ -128,45 +122,11 @@ fn a_line_of_the_helper_is_written_as_it_was_sent() {
 fn a_line_of_the_helper_at_the_last_time_of_the_calendar_is_written() {
     let root = TestFolder::new("last");
     let mut log = Recorder::new(root.to_path_buf());
-    log.helper(
-        TIME,
-        sent(LAST_TIME, 7, LogSource::Vpn, LogLevel::Info, "a"),
-    );
+    log.record(sent(LAST_TIME, 7, LogSource::Vpn, LogLevel::Info, "a"));
     assert_eq!(
         written(&root),
         line(LAST_TIME, LogLevel::Info, LogSource::Vpn, 7, "a")
     );
-}
-
-#[test]
-fn a_line_of_the_helper_beyond_the_calendar_is_dropped_for_an_error_line() {
-    let root = TestFolder::new("beyond");
-    let mut log = Recorder::new(root.to_path_buf());
-    let lines = log.subscribe();
-    log.helper(
-        TIME,
-        sent(LAST_TIME + 1, 7, LogSource::Vpn, LogLevel::Info, "a"),
-    );
-    log.helper(TIME, sent(u64::MAX, 7, LogSource::Vpn, LogLevel::Info, "b"));
-    let first = format!(
-        "Dropped a Helper log line whose time is out of range: {}",
-        LAST_TIME + 1
-    );
-    let second = format!(
-        "Dropped a Helper log line whose time is out of range: {}",
-        u64::MAX
-    );
-    assert_eq!(
-        written(&root),
-        line(TIME, LogLevel::Error, LogSource::App, 7, &first)
-            + &line(TIME, LogLevel::Error, LogSource::App, 7, &second)
-    );
-    assert_eq!(fields(&lines.try_recv().unwrap()), (TIME, 7, 3, 2, &*first));
-    assert_eq!(
-        fields(&lines.try_recv().unwrap()),
-        (TIME, 7, 3, 2, &*second)
-    );
-    assert!(matches!(lines.try_recv(), Err(TryRecvError::Empty)));
 }
 
 #[cfg(unix)]
@@ -196,10 +156,7 @@ fn the_subscriber_gets_the_lines_recorded_after_it_asked() {
     log.app(TIME, SessionId(7), LogLevel::Info, "before");
     let lines = log.subscribe();
     log.app(TIME, SessionId(7), LogLevel::Error, "a");
-    log.helper(
-        TIME + 5,
-        sent(TIME + 1, 8, LogSource::Vpn, LogLevel::Info, "b"),
-    );
+    log.record(sent(TIME + 1, 8, LogSource::Vpn, LogLevel::Info, "b"));
     assert_eq!(fields(&lines.try_recv().unwrap()), (TIME, 7, 3, 2, "a"));
     assert_eq!(fields(&lines.try_recv().unwrap()), (TIME + 1, 8, 1, 1, "b"));
     assert!(matches!(lines.try_recv(), Err(TryRecvError::Empty)));

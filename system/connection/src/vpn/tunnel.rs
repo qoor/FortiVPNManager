@@ -2,42 +2,23 @@ use std::net::Ipv4Addr;
 
 use fvm_common_base::protocol::{Ipv4Network, SessionId, TunnelProblem};
 use fvm_system_openconnect::IpInfo;
-use fvm_system_protocol::service::{TunnelDns, TunnelSetup};
+use fvm_system_protocol::service::TunnelSetup;
 
 /// The smallest MTU an IPv4 link has (RFC 791).
 const MIN_MTU: i32 = 68;
 /// The largest IPv4 packet, by its total length field.
 const MAX_MTU: i32 = 65_535;
 
-/// The tunnel settings the gateway gave a session, as the network manager takes them, with a line
-/// for each value that is left out: the IPv6 and WINS values. The settings cannot be used when a
-/// value cannot be read or the tunnel would take all traffic.
+/// The tunnel settings the gateway gave a session, as the network manager takes them. The IPv6 and
+/// WINS values are left out. The settings cannot be used when a value cannot be read, the tunnel
+/// would take all traffic or what goes to the gateway, or the gateway excluded IPv4 networks from
+/// the tunnel.
 pub(super) fn setup(
     session: SessionId,
     device: String,
     settings: &IpInfo,
-) -> (Result<TunnelSetup, TunnelProblem>, Vec<String>) {
-    let mut left_out = Vec::new();
-    if let Some(address) = text(settings.address6.as_deref()) {
-        left_out.push(format!("the IPv6 address {address} is not applied"));
-    }
-    if let Some(netmask) = text(settings.netmask6.as_deref()) {
-        left_out.push(format!("the IPv6 network {netmask} is not applied"));
-    }
-    for server in settings.nbns.iter().filter(|server| !server.is_empty()) {
-        left_out.push(format!("the WINS server {server} is not applied"));
-    }
-    let setup = read(session, device, settings, &mut left_out);
-    (setup, left_out)
-}
-
-fn read(
-    session: SessionId,
-    device: String,
-    settings: &IpInfo,
-    left_out: &mut Vec<String>,
 ) -> Result<TunnelSetup, TunnelProblem> {
-    let server = address(settings.gateway.as_deref()).ok_or(TunnelProblem::Gateway)?;
+    let gateway = address(settings.gateway.as_deref()).ok_or(TunnelProblem::Gateway)?;
     let own = address(settings.address.as_deref()).ok_or(TunnelProblem::Address)?;
     let prefix_length = match text(settings.netmask.as_deref()) {
         None => 32,
@@ -47,56 +28,36 @@ fn read(
         return Err(TunnelProblem::Mtu);
     }
     let mtu = u32::try_from(settings.mtu).expect("the MTU is in range");
-    let routes = networks(&settings.split_includes, left_out)?;
+    let routes = networks(&settings.split_includes)?;
     if routes.is_empty() || routes.iter().any(|route| route.prefix_length() == 0) {
         return Err(TunnelProblem::FullTunnel);
     }
-    let excluded = networks(&settings.split_excludes, left_out)?;
-    let mut servers = Vec::new();
-    for server in settings
-        .dns
+    if settings
+        .split_excludes
         .iter()
-        .flat_map(|servers| servers.split_whitespace())
+        .any(|network| !network.contains(':'))
     {
-        if server.contains(':') {
-            left_out.push(format!("the IPv6 DNS server {server} is not applied"));
-        } else {
-            servers.push(server.parse().map_err(|_| TunnelProblem::DnsServer)?);
-        }
+        return Err(TunnelProblem::ExcludedNetworks);
     }
-    let domains = settings
-        .domain
-        .iter()
-        .flat_map(|domains| domains.split_whitespace())
-        .map(str::to_owned)
-        .collect();
+    if routes.iter().any(|route| route.contains_address(gateway)) {
+        return Err(TunnelProblem::GatewayInTunnel);
+    }
     Ok(TunnelSetup {
         session,
         device,
-        server,
         address: own,
         prefix_length,
         mtu,
         routes,
-        excluded,
-        dns: TunnelDns {
-            servers,
-            domains,
-            split_domains: settings.split_dns.clone(),
-        },
     })
 }
 
 /// The IPv4 networks among `written`, each as `address`, `address/length` or `address/netmask`.
 /// An IPv6 network is left out.
-fn networks(
-    written: &[String],
-    left_out: &mut Vec<String>,
-) -> Result<Vec<Ipv4Network>, TunnelProblem> {
+fn networks(written: &[String]) -> Result<Vec<Ipv4Network>, TunnelProblem> {
     let mut networks = Vec::new();
     for network in written {
         if network.contains(':') {
-            left_out.push(format!("the IPv6 network {network} is not applied"));
             continue;
         }
         let (address, length) = match network.split_once('/') {

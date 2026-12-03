@@ -1,3 +1,4 @@
+use jiff::Timestamp;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
@@ -153,7 +154,7 @@ impl HelperMessage {
     /// # Errors
     ///
     /// Returns the error when `message` is not an answer with its sequence number, a state change
-    /// or a recorded line.
+    /// or a recorded line whose time is within the calendar.
     pub fn decode(message: &[u8]) -> Result<Self, DecodeError> {
         let incoming: Incoming = decode(message)?;
         let body = incoming.body.get().as_bytes();
@@ -192,10 +193,22 @@ impl HelperMessage {
             (PROPAGATION, None, Some(HELPER_STOPPING)) => Ok(Self::StateChange(
                 StateChange::HelperStopping(decode(body)?),
             )),
-            (LOG, None, None) => Ok(Self::Log(decode(body)?)),
+            (LOG, None, None) => {
+                let line: LogLine = decode(body)?;
+                if in_calendar(line.time) {
+                    Ok(Self::Log(line))
+                } else {
+                    Err(DecodeError)
+                }
+            }
             _ => Err(DecodeError),
         }
     }
+}
+
+/// Whether `time`, in milliseconds since the start of 1970, is within the calendar.
+fn in_calendar(time: u64) -> bool {
+    i64::try_from(time).is_ok_and(|time| Timestamp::from_millisecond(time).is_ok())
 }
 
 #[cfg(test)]

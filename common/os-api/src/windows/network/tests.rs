@@ -14,19 +14,6 @@ fn loopback() -> String {
 }
 
 #[test]
-fn a_guid_is_read_as_windows_writes_it() {
-    let text = "{0123ABCD-4567-89EF-0123-456789ABCDEF}";
-    assert_eq!(guid_text(guid_from_text(text).unwrap()), text);
-    for wrong in [
-        "0123ABCD-4567-89EF-0123-456789ABCDEF",
-        "{0123ABCD-4567-89EF-0123-456789ABCDE}",
-        "{0123ABCD-4567-89EF-0123-456789ABCDEG}",
-    ] {
-        assert!(guid_from_text(wrong).is_err(), "{wrong}");
-    }
-}
-
-#[test]
 fn an_address_is_read_back_as_it_was_given() {
     let address = Ipv4Addr::new(10, 212, 133, 100);
     assert_eq!(ipv4(&sockaddr(address)), address);
@@ -77,15 +64,6 @@ fn what_is_on_a_device_that_is_gone_counts_as_removed() {
         router: None,
     };
     delete_route(&gone).unwrap();
-    clear_dns("{00000000-0000-0000-0000-000000000001}").unwrap();
-    assert!(clear_dns("not a GUID").is_err());
-}
-
-#[test]
-fn the_dns_settings_of_a_device_are_written_under_its_guid() {
-    let target = dns_target(&loopback()).unwrap();
-    assert_eq!(guid_text(guid_from_text(&target).unwrap()), target);
-    assert!(dns_target("no such device").is_err());
 }
 
 #[test]

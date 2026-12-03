@@ -33,12 +33,10 @@ pub(super) struct Wanted {
     pub(super) on_own_network: Vec<Ipv4Network>,
 }
 
-/// What the system is to send around the tunnels on `network`, the network the device is on: each
-/// network in `around`, and while a tunnel is up, each target of the rules that apply there. A
-/// network on the device's own network is reached on it, so it gets no route; a network that has
-/// one already gets no second one.
+/// What the system is to send around the tunnels on `network`, the network the device is on: while
+/// a tunnel is up, each target of the rules that apply there. A target on the device's own network
+/// is reached on it, so it gets no route; a target that has one already gets no second one.
 pub(super) fn wanted(
-    around: &[Ipv4Network],
     tunnel_up: bool,
     rules: &BTreeMap<u32, Rules>,
     network: Option<&PrimaryNetwork>,
@@ -53,7 +51,7 @@ pub(super) fn wanted(
         Vec::new()
     };
     let mut wanted = Wanted::default();
-    for destination in around.iter().chain(&targets) {
+    for destination in &targets {
         if own.contains(destination) {
             if !wanted.on_own_network.contains(destination) {
                 wanted.on_own_network.push(*destination);

@@ -47,11 +47,11 @@ fn the_targets_of_the_rules_go_through_the_router_while_a_tunnel_is_up() {
         &["10.20.161.0/24"],
         &["10.30.161.16", "10.30.170.0/24"],
     )]);
-    let routes = wanted(&[], true, &rules, Some(&office())).routes;
+    let routes = wanted(true, &rules, Some(&office())).routes;
     assert_eq!(destinations(&routes), ["10.30.161.16/32", "10.30.170.0/24"]);
     assert!(routes.iter().all(|route| route.router == office().router));
     assert!(routes.iter().all(|route| route.device == "en0"));
-    assert_eq!(wanted(&[], false, &rules, Some(&office())).routes, []);
+    assert_eq!(wanted(false, &rules, Some(&office())).routes, []);
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn the_rules_apply_only_on_their_networks() {
         (501, &["10.99.0.0/16"], &["10.30.161.16"]),
         (502, &["10.20.0.0/16"], &["10.30.170.0/24"]),
     ]);
-    let routes = wanted(&[], true, &rules, Some(&office())).routes;
+    let routes = wanted(true, &rules, Some(&office())).routes;
     assert_eq!(destinations(&routes), ["10.30.170.0/24"]);
     assert_eq!(
         targets(&rules, Ipv4Addr::new(10, 99, 1, 1)),
@@ -69,32 +69,20 @@ fn the_rules_apply_only_on_their_networks() {
 }
 
 #[test]
-fn the_networks_around_a_tunnel_go_through_the_router_with_or_without_rules() {
-    let around = networks(&["10.88.0.0/16", "203.0.113.10"]);
-    let routes = wanted(&around, true, &BTreeMap::new(), Some(&office())).routes;
-    assert_eq!(destinations(&routes), ["10.88.0.0/16", "203.0.113.10/32"]);
-}
-
-#[test]
 fn a_network_wanted_twice_gets_one_route_and_one_on_the_device_s_own_network_none() {
     let rules = rules(&[
         (501, &["10.20.161.0/24"], &["10.20.161.7", "10.30.161.16"]),
         (502, &["10.20.161.0/24"], &["10.30.161.16", "10.20.161.7"]),
     ]);
-    let around = networks(&["10.30.161.16", "10.20.161.0/25"]);
-    let wanted = wanted(&around, true, &rules, Some(&office()));
+    let wanted = wanted(true, &rules, Some(&office()));
     assert_eq!(destinations(&wanted.routes), ["10.30.161.16/32"]);
-    assert_eq!(
-        wanted.on_own_network,
-        networks(&["10.20.161.0/25", "10.20.161.7"])
-    );
+    assert_eq!(wanted.on_own_network, networks(&["10.20.161.7"]));
 }
 
 #[test]
 fn nothing_is_wanted_without_a_network() {
     let rules = rules(&[(501, &["10.20.161.0/24"], &["10.30.161.16"])]);
-    let around = networks(&["10.88.0.0/16"]);
-    let wanted = wanted(&around, true, &rules, None);
+    let wanted = wanted(true, &rules, None);
     assert_eq!(wanted.routes, []);
     assert_eq!(wanted.on_own_network, []);
 }

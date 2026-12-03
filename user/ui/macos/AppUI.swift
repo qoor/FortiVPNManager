@@ -23,8 +23,8 @@ final class AppUI {
     fatalError("hand what the main service has to the UI it concerns")
     // 1. Move over to the UI thread.
     // 2. The connection and updates go to the menu bar UI and the settings UI.
-    // 3. The settings, the result of a load, the accounts, the Helper's approval, the exception
-    //    routes and the log lines go to the settings UI.
+    // 3. The settings, the result of a load, the accounts, the exception routes and the log
+    //    lines go to the settings UI.
     // 4. A notice goes to the notification UI.
     // 5. Being told that the app can quit ends the UI loop.
   }

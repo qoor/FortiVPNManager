@@ -319,7 +319,6 @@ fn invalid(value: InvalidValue) -> Refused {
     let name = match value.value {
         RequestValue::Host => "host",
         RequestValue::Port => "port",
-        RequestValue::Realm => "realm",
         RequestValue::Username => "username",
         RequestValue::Password => "password",
         RequestValue::Certificate => "certificate",

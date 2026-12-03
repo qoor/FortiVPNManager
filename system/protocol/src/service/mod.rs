@@ -30,10 +30,6 @@ pub enum ServiceMessage {
     TunnelSetupRequested(TunnelSetup),
     /// A session's tunnel settings were applied, or could not be.
     TunnelSetupDone(TunnelSetupOutcome),
-    /// Tunnel settings are about to be applied to the system, with what it takes to undo them.
-    TunnelSettingsApplied(TunnelSettingsRecord),
-    /// Tunnel settings were undone.
-    TunnelSettingsReverted(TunnelSettingsRecord),
     /// The exception routes in the system change; it carries all that are in place or about
     /// to be added.
     ExceptionRoutesChanged(ExceptionRoutesRecord),
@@ -43,8 +39,6 @@ pub enum ServiceMessage {
     /// The network the device is on, or the targets whose exception routes could not be added,
     /// changed.
     ExceptionRouteStateChanged(ExceptionRouteState),
-    /// An earlier Helper left tunnel settings in the system.
-    LeftoverTunnelSettingsFound(TunnelSettingsRecord),
     /// An earlier Helper left exception routes in the system.
     LeftoverExceptionRoutesFound(ExceptionRoutesRecord),
     /// Everything an earlier Helper left has been reported.
@@ -105,8 +99,6 @@ pub struct TunnelSetup {
     pub session: SessionId,
     /// The name the OS gives the session's tunnel device.
     pub device: String,
-    /// The VPN server's address.
-    pub server: Ipv4Addr,
     /// The device's address in the tunnel.
     pub address: Ipv4Addr,
     /// How many bits of `address` name the tunnel's own network.
@@ -114,19 +106,6 @@ pub struct TunnelSetup {
     pub mtu: u32,
     /// The networks that go through the tunnel.
     pub routes: Vec<Ipv4Network>,
-    /// Networks among `routes` that go around the tunnel.
-    pub excluded: Vec<Ipv4Network>,
-    pub dns: TunnelDns,
-}
-
-/// The DNS settings the gateway gave a tunnel. With no servers the system's DNS settings stay as
-/// they are.
-pub struct TunnelDns {
-    pub servers: Vec<Ipv4Addr>,
-    /// The domains a short name is tried in.
-    pub domains: Vec<String>,
-    /// The other domains whose names the servers answer.
-    pub split_domains: Vec<String>,
 }
 
 /// Whether a session's tunnel settings were applied, and the step that failed.
@@ -142,19 +121,8 @@ pub struct TunnelSetupFailure {
     pub error: String,
 }
 
-/// What it takes to undo the tunnel settings applied for a session. The routes and the address on
-/// the tunnel device go with the device.
-#[derive(Serialize, Deserialize)]
-pub struct TunnelSettingsRecord {
-    pub session: SessionId,
-    /// Where the session's DNS settings were written, when it wrote some: the network service on
-    /// macOS, the tunnel device on Windows.
-    pub dns: Option<String>,
-}
-
 /// The exception routes the Helper has put in the system: the ones the users' exception rules ask
-/// for and the ones the gateway excluded from a tunnel. A route that cannot be read is left out,
-/// and the others are read.
+/// for. A route that cannot be read is left out, and the others are read.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(from = "WrittenExceptionRoutes")]
 pub struct ExceptionRoutesRecord {

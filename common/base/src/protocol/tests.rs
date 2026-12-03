@@ -11,10 +11,6 @@ fn network(address: [u8; 4], prefix_length: u8) -> Ipv4Network {
 fn a_network_has_at_most_32_bits_of_prefix() {
     assert!(Ipv4Network::new(Ipv4Addr::new(10, 0, 0, 1), 32).is_some());
     assert!(Ipv4Network::new(Ipv4Addr::new(10, 0, 0, 1), 33).is_none());
-    assert_eq!(
-        Ipv4Network::host(Ipv4Addr::new(10, 0, 0, 1)),
-        network([10, 0, 0, 1], 32)
-    );
 }
 
 #[test]
@@ -103,7 +99,6 @@ fn the_values_of_a_vpn_refusal_have_their_fixed_numbers() {
     let values = [
         RequestValue::Host,
         RequestValue::Port,
-        RequestValue::Realm,
         RequestValue::Username,
         RequestValue::Password,
         RequestValue::Certificate,
@@ -114,7 +109,7 @@ fn the_values_of_a_vpn_refusal_have_their_fixed_numbers() {
         assert_eq!(RequestValue::try_from(number).unwrap(), value);
     }
     assert!(RequestValue::try_from(0).is_err());
-    assert!(RequestValue::try_from(8).is_err());
+    assert!(RequestValue::try_from(7).is_err());
 }
 
 #[test]
@@ -281,28 +276,23 @@ fn the_values_of_a_session_end_have_their_fixed_numbers() {
         TunnelProblem::Mtu,
         TunnelProblem::Network,
         TunnelProblem::FullTunnel,
-        TunnelProblem::DnsServer,
         TunnelProblem::Gateway,
+        TunnelProblem::ExcludedNetworks,
+        TunnelProblem::GatewayInTunnel,
     ];
     for (problem, number) in problems.into_iter().zip(1..) {
         assert_eq!(u8::from(problem), number);
         assert_eq!(TunnelProblem::try_from(number).unwrap(), problem);
     }
     assert!(TunnelProblem::try_from(0).is_err());
-    assert!(TunnelProblem::try_from(8).is_err());
-    let steps = [
-        TunnelSetupStep::Network,
-        TunnelSetupStep::Device,
-        TunnelSetupStep::ExceptionRoutes,
-        TunnelSetupStep::TunnelRoutes,
-        TunnelSetupStep::Dns,
-    ];
+    assert!(TunnelProblem::try_from(9).is_err());
+    let steps = [TunnelSetupStep::Device, TunnelSetupStep::TunnelRoutes];
     for (step, number) in steps.into_iter().zip(1..) {
         assert_eq!(u8::from(step), number);
         assert_eq!(TunnelSetupStep::try_from(number).unwrap(), step);
     }
     assert!(TunnelSetupStep::try_from(0).is_err());
-    assert!(TunnelSetupStep::try_from(6).is_err());
+    assert!(TunnelSetupStep::try_from(3).is_err());
 }
 
 fn connected_result() -> ConnectResult {
@@ -325,7 +315,7 @@ fn end_facts() -> SessionEndFacts {
         ),
         device_failed: false,
         tunnel_problem: Some(TunnelProblem::FullTunnel),
-        setup_failure: Some(TunnelSetupStep::Dns),
+        setup_failure: Some(TunnelSetupStep::TunnelRoutes),
         detached: false,
         code: Some(-32),
     }
@@ -334,7 +324,7 @@ fn end_facts() -> SessionEndFacts {
 #[test]
 fn each_kind_of_vpn_state_change_has_its_fixed_form() {
     let tunnel = r#"{"outcome":1,"tunnel":{"address":"10.212.134.200","since":1795943405161}}"#;
-    let end = r#"{"stage":4,"ended_by":3,"asked_again":2,"rejected_certificate":"pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A=","device_failed":false,"tunnel_problem":5,"setup_failure":5,"detached":false,"code":-32}"#;
+    let end = r#"{"stage":4,"ended_by":3,"asked_again":2,"rejected_certificate":"pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A=","device_failed":false,"tunnel_problem":5,"setup_failure":2,"detached":false,"code":-32}"#;
     for (change, form) in [
         (
             VpnChange::Progressed(SessionStage::GatewayConnected),

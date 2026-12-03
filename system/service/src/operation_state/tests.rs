@@ -1,6 +1,10 @@
+use std::net::Ipv4Addr;
 use std::ops::Deref;
 use std::process;
 use std::sync::mpsc::TryRecvError;
+
+use fvm_common_base::protocol::Ipv4Network;
+use fvm_system_protocol::service::ExceptionRoute;
 
 use super::*;
 
@@ -47,31 +51,41 @@ fn manager(folder: &Path) -> (OperationStateManager, Receiver<ServiceMessage>) {
     (manager, reported)
 }
 
-fn settings_record(session: u64) -> TunnelSettingsRecord {
-    TunnelSettingsRecord {
-        session: SessionId(session),
-        dns: None,
-    }
+/// The record of exception routes to `destinations`.
+fn exception_routes(destinations: &[&str]) -> OperationRecord {
+    let routes = destinations
+        .iter()
+        .map(|destination| {
+            let (address, prefix_length) = destination.split_once('/').unwrap();
+            ExceptionRoute {
+                destination: Ipv4Network::new(
+                    address.parse().unwrap(),
+                    prefix_length.parse().unwrap(),
+                )
+                .unwrap(),
+                router: Ipv4Addr::new(10, 71, 161, 254),
+                device: "en0".to_owned(),
+            }
+        })
+        .collect();
+    OperationRecord::ExceptionRoutes(ExceptionRoutesRecord {
+        routes,
+        unreadable: 0,
+    })
 }
 
-fn tunnel_settings(session: u64) -> OperationRecord {
-    OperationRecord::TunnelSettings(settings_record(session))
-}
-
-fn exception_routes() -> OperationRecord {
-    OperationRecord::ExceptionRoutes(ExceptionRoutesRecord::default())
-}
-
-/// What is in the queue, each message as a short name with its session.
+/// What is in the queue, each message as a short name with what it carries.
 fn taken(reported: &Receiver<ServiceMessage>) -> Vec<String> {
     let mut taken = Vec::new();
     loop {
         match reported.try_recv() {
-            Ok(ServiceMessage::LeftoverTunnelSettingsFound(record)) => {
-                taken.push(format!("tunnel settings {}", record.session.0));
-            }
-            Ok(ServiceMessage::LeftoverExceptionRoutesFound(_)) => {
-                taken.push("exception routes".to_owned());
+            Ok(ServiceMessage::LeftoverExceptionRoutesFound(record)) => {
+                let destinations: Vec<String> = record
+                    .routes
+                    .iter()
+                    .map(|route| route.destination.to_string())
+                    .collect();
+                taken.push(format!("exception routes {destinations:?}"));
             }
             Ok(ServiceMessage::LeftoverCheckFinished) => taken.push("finished".to_owned()),
             Ok(_) => taken.push("another message".to_owned()),
@@ -92,75 +106,24 @@ fn reported_later(folder: &Path) -> Vec<String> {
 fn the_records_in_the_state_file_are_reported_to_a_later_helper() {
     let folder = TestFolder::new("reported");
     let (earlier, reported) = manager(&folder);
-    earlier.save(tunnel_settings(42));
-    earlier.save(exception_routes());
-    earlier.save(tunnel_settings(43));
+    earlier.save(exception_routes(&["10.30.170.0/24", "10.30.161.16/32"]));
     assert_eq!(taken(&reported), [""; 0]);
 
-    assert_eq!(
-        reported_later(&folder),
-        [
-            "tunnel settings 42",
-            "tunnel settings 43",
-            "exception routes"
-        ]
-    );
-    assert_eq!(
-        reported_later(&folder),
-        [
-            "tunnel settings 42",
-            "tunnel settings 43",
-            "exception routes"
-        ]
-    );
-}
-
-#[test]
-fn a_record_that_was_forgotten_is_not_reported() {
-    let folder = TestFolder::new("forgotten");
-    let (earlier, _reported) = manager(&folder);
-    earlier.save(tunnel_settings(42));
-    earlier.save(tunnel_settings(43));
-    earlier.save(exception_routes());
-
-    earlier.forget(&settings_record(42));
-    assert_eq!(
-        reported_later(&folder),
-        ["tunnel settings 43", "exception routes"]
-    );
-    earlier.forget(&settings_record(43));
-    assert_eq!(reported_later(&folder), ["exception routes"]);
-}
-
-#[test]
-fn forgetting_a_record_that_is_not_kept_leaves_the_others() {
-    let folder = TestFolder::new("not-kept");
-    let (earlier, _reported) = manager(&folder);
-    earlier.forget(&settings_record(42));
-    assert_eq!(reported_later(&folder), [""; 0]);
-
-    earlier.save(tunnel_settings(43));
-    earlier.forget(&settings_record(42));
-    assert_eq!(reported_later(&folder), ["tunnel settings 43"]);
+    let later = [r#"exception routes ["10.30.170.0/24", "10.30.161.16/32"]"#];
+    assert_eq!(reported_later(&folder), later);
+    assert_eq!(reported_later(&folder), later);
 }
 
 #[test]
 fn a_record_saved_again_takes_the_place_of_the_one_before() {
     let folder = TestFolder::new("again");
     let (earlier, _reported) = manager(&folder);
-    earlier.save(tunnel_settings(42));
-    earlier.save(tunnel_settings(43));
-    earlier.save(exception_routes());
-    earlier.save(tunnel_settings(42));
-    earlier.save(exception_routes());
+    earlier.save(exception_routes(&["10.30.170.0/24"]));
+    earlier.save(exception_routes(&["10.30.161.16/32"]));
 
     assert_eq!(
         reported_later(&folder),
-        [
-            "tunnel settings 43",
-            "tunnel settings 42",
-            "exception routes"
-        ]
+        [r#"exception routes ["10.30.161.16/32"]"#]
     );
 }
 
@@ -168,40 +131,23 @@ fn a_record_saved_again_takes_the_place_of_the_one_before() {
 fn a_folder_without_a_state_file_holds_no_records() {
     let folder = TestFolder::new("no-file");
     let (state, unreadable) = read_state(&folder);
-    assert!(state.tunnel_settings.is_empty());
     assert!(state.exception_routes.is_none());
     assert_eq!(unreadable, [""; 0]);
     assert_eq!(reported_later(&folder), [""; 0]);
 }
 
 #[test]
-fn a_record_that_cannot_be_read_is_left_out_and_the_others_are_used() {
-    let folder = TestFolder::new("one-unreadable");
-    fs::write(
-        folder.join(STATE_FILE),
-        r#"{"tunnel_settings":[{"session":42},{"session":"43"},{},{"session":44}],"exception_routes":7}"#,
-    )
-    .unwrap();
-
+fn a_record_that_cannot_be_read_is_left_out_with_a_line() {
+    let folder = TestFolder::new("unreadable");
+    fs::write(folder.join(STATE_FILE), r#"{"exception_routes":7}"#).unwrap();
     let (state, unreadable) = read_state(&folder);
-    let sessions: Vec<u64> = state
-        .tunnel_settings
-        .iter()
-        .map(|record| record.session.0)
-        .collect();
-    assert_eq!(sessions, [42, 44]);
     assert!(state.exception_routes.is_none());
-    assert_eq!(unreadable.len(), 3);
-
-    fs::write(
-        folder.join(STATE_FILE),
-        r#"{"tunnel_settings":[{"session":"42"}],"exception_routes":{}}"#,
-    )
-    .unwrap();
-    let (state, unreadable) = read_state(&folder);
-    assert!(state.tunnel_settings.is_empty());
-    assert!(state.exception_routes.is_some());
     assert_eq!(unreadable.len(), 1);
+
+    fs::write(folder.join(STATE_FILE), r#"{"exception_routes":{}}"#).unwrap();
+    let (state, unreadable) = read_state(&folder);
+    assert!(state.exception_routes.is_some());
+    assert_eq!(unreadable, [""; 0]);
 }
 
 #[test]
@@ -225,12 +171,6 @@ fn an_exception_route_that_cannot_be_read_is_left_out_and_the_others_are_used() 
     let (state, unreadable) = read_state(&folder);
     assert_eq!(state.exception_routes.unwrap().routes.len(), 1);
     assert_eq!(unreadable.len(), 1);
-
-    let (earlier, _reported) = manager(&folder);
-    earlier.save(tunnel_settings(42));
-    let (state, unreadable) = read_state(&folder);
-    assert_eq!(state.exception_routes.unwrap().routes.len(), 1);
-    assert_eq!(unreadable, [""; 0]);
 }
 
 #[test]
@@ -238,16 +178,13 @@ fn a_record_with_values_this_build_does_not_know_is_read() {
     let folder = TestFolder::new("later-build");
     fs::write(
         folder.join(STATE_FILE),
-        r#"{"later":[1],"tunnel_settings":[{"session":42,"later":true}],"exception_routes":{"later":"x"}}"#,
+        r#"{"later":[1],"tunnel_settings":[{"session":42}],"exception_routes":{"later":"x"}}"#,
     )
     .unwrap();
 
     let (_, unreadable) = read_state(&folder);
     assert_eq!(unreadable, [""; 0]);
-    assert_eq!(
-        reported_later(&folder),
-        ["tunnel settings 42", "exception routes"]
-    );
+    assert_eq!(reported_later(&folder), ["exception routes []"]);
 }
 
 #[test]
@@ -256,7 +193,6 @@ fn a_state_file_without_a_kind_of_record_holds_none_of_that_kind() {
     for written in ["{}", r#"{"exception_routes":null}"#] {
         fs::write(folder.join(STATE_FILE), written).unwrap();
         let (state, unreadable) = read_state(&folder);
-        assert!(state.tunnel_settings.is_empty());
         assert!(state.exception_routes.is_none());
         assert_eq!(unreadable, [""; 0]);
     }
@@ -265,16 +201,9 @@ fn a_state_file_without_a_kind_of_record_holds_none_of_that_kind() {
 #[test]
 fn a_state_file_that_cannot_be_read_holds_no_records() {
     let folder = TestFolder::new("file-unreadable");
-    for written in [
-        "",
-        "not json",
-        r#"[{"session":42}]"#,
-        r#"{"tunnel_settings":{"session":42}}"#,
-        r#"{"tunnel_settings":[{"session":42}]"#,
-    ] {
+    for written in ["", "not json", "[]", r#"{"exception_routes":{}"#] {
         fs::write(folder.join(STATE_FILE), written).unwrap();
         let (state, unreadable) = read_state(&folder);
-        assert!(state.tunnel_settings.is_empty());
         assert!(state.exception_routes.is_none());
         assert_eq!(unreadable.len(), 1, "{written}");
     }
@@ -282,7 +211,7 @@ fn a_state_file_that_cannot_be_read_holds_no_records() {
     fs::remove_file(folder.join(STATE_FILE)).unwrap();
     fs::create_dir(folder.join(STATE_FILE)).unwrap();
     let (state, unreadable) = read_state(&folder);
-    assert!(state.tunnel_settings.is_empty());
+    assert!(state.exception_routes.is_none());
     assert_eq!(unreadable.len(), 1);
 }
 
@@ -291,20 +220,26 @@ fn saving_over_a_state_file_that_cannot_be_read_keeps_the_new_record() {
     let folder = TestFolder::new("over-unreadable");
     fs::write(folder.join(STATE_FILE), "not json").unwrap();
     let (earlier, _reported) = manager(&folder);
-    earlier.save(tunnel_settings(42));
-    assert_eq!(reported_later(&folder), ["tunnel settings 42"]);
+    earlier.save(exception_routes(&["10.30.170.0/24"]));
+    assert_eq!(
+        reported_later(&folder),
+        [r#"exception routes ["10.30.170.0/24"]"#]
+    );
 }
 
 #[test]
 fn a_draft_left_behind_is_replaced() {
     let folder = TestFolder::new("draft");
-    fs::write(folder.join(STATE_DRAFT), r#"{"tunnel_settings":[{"sess"#).unwrap();
+    fs::write(folder.join(STATE_DRAFT), r#"{"exception_routes":{"rou"#).unwrap();
     assert_eq!(reported_later(&folder), [""; 0]);
 
     let (earlier, _reported) = manager(&folder);
-    earlier.save(tunnel_settings(42));
+    earlier.save(exception_routes(&["10.30.170.0/24"]));
     assert!(!folder.join(STATE_DRAFT).exists());
-    assert_eq!(reported_later(&folder), ["tunnel settings 42"]);
+    assert_eq!(
+        reported_later(&folder),
+        [r#"exception routes ["10.30.170.0/24"]"#]
+    );
 }
 
 #[test]
@@ -313,7 +248,6 @@ fn the_state_file_is_not_written_where_there_is_no_folder() {
     let file = folder.join("file");
     fs::write(&file, b"").unwrap();
     let state = State {
-        tunnel_settings: Vec::new(),
         exception_routes: Some(ExceptionRoutesRecord::default()),
     };
 
@@ -327,25 +261,32 @@ fn the_folder_of_the_state_file_is_made_before_the_manager_runs() {
     let records = folder.join("records");
     let (earlier, _reported) = manager(&records);
     earlier.init();
-    earlier.save(tunnel_settings(42));
+    earlier.save(exception_routes(&["10.30.170.0/24"]));
     earlier.init();
-    assert_eq!(reported_later(&records), ["tunnel settings 42"]);
+    assert_eq!(
+        reported_later(&records),
+        [r#"exception routes ["10.30.170.0/24"]"#]
+    );
 }
 
 #[test]
 fn work_is_done_in_the_order_it_was_put_in_until_the_manager_is_told_to_stop() {
     let folder = TestFolder::new("run");
     let (earlier, _reported) = manager(&folder);
-    earlier.push(OperationStateWork::Save(tunnel_settings(42)));
-    earlier.push(OperationStateWork::Save(tunnel_settings(43)));
-    earlier.push(OperationStateWork::Forget(settings_record(42)));
-    earlier.push(OperationStateWork::Save(exception_routes()));
+    earlier.push(OperationStateWork::Save(exception_routes(&[
+        "10.30.170.0/24",
+    ])));
+    earlier.push(OperationStateWork::Save(exception_routes(&[
+        "10.30.161.16/32",
+    ])));
     earlier.push(OperationStateWork::Stop);
-    earlier.push(OperationStateWork::Save(tunnel_settings(44)));
+    earlier.push(OperationStateWork::Save(exception_routes(&[
+        "10.30.180.0/24",
+    ])));
     earlier.run();
 
     assert_eq!(
         reported_later(&folder),
-        ["tunnel settings 43", "exception routes"]
+        [r#"exception routes ["10.30.161.16/32"]"#]
     );
 }

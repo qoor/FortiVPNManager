@@ -15,7 +15,7 @@ fn hosts(count: usize) -> Vec<Ipv4Network> {
     (0..count)
         .map(|index| {
             let [_, _, third, fourth] = u32::try_from(index).unwrap().to_be_bytes();
-            Ipv4Network::host(Ipv4Addr::new(10, 0, third, fourth))
+            Ipv4Network::new(Ipv4Addr::new(10, 0, third, fourth), 32).unwrap()
         })
         .collect()
 }
@@ -120,7 +120,6 @@ fn settings() -> SessionSettings {
     SessionSettings {
         host: "vpn.example.com".to_owned(),
         port: 443,
-        realm: None,
         username: "alice".to_owned(),
         password: "password".to_owned(),
         certificates: vec![PIN.to_owned()],
@@ -143,7 +142,6 @@ fn session_settings_with_valid_values_pass() {
     let mut settings = settings();
     settings.host = "203.0.113.10".to_owned();
     settings.port = 65_535;
-    settings.realm = Some("staff-2.vpn_~".to_owned());
     settings.username = "zoë kim".to_owned();
     settings.password = "pass word!€".to_owned();
     settings.certificates = Vec::new();
@@ -199,17 +197,6 @@ fn a_port_is_not_0() {
         refused(|settings| settings.port = 0),
         Some((RequestValue::Port, None))
     );
-}
-
-#[test]
-fn a_realm_holds_only_the_characters_a_url_path_keeps() {
-    for realm in ["", "a/b", "a b", "a?b", "a#b", "%41", "café"] {
-        assert_eq!(
-            refused(|settings| settings.realm = Some(realm.to_owned())),
-            Some((RequestValue::Realm, None)),
-            "{realm}"
-        );
-    }
 }
 
 #[test]

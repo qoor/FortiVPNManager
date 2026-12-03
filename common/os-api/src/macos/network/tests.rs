@@ -95,33 +95,6 @@ fn the_route_the_table_shows_gives_its_gateway_and_flags() {
 }
 
 #[test]
-fn the_dns_settings_hold_the_servers_and_the_domains() {
-    let dns = Dns {
-        servers: vec![Ipv4Addr::new(10, 0, 0, 10), Ipv4Addr::new(10, 0, 0, 11)],
-        search_domains: vec!["corp.example".to_owned()],
-        match_domains: vec!["corp.example".to_owned(), "lab.example".to_owned()],
-    };
-    let entity = dns_entity(&dns);
-    assert_eq!(
-        strings(&entity, "ServerAddresses").unwrap(),
-        ["10.0.0.10", "10.0.0.11"]
-    );
-    assert_eq!(strings(&entity, "SearchDomains").unwrap(), ["corp.example"]);
-    assert_eq!(
-        strings(&entity, "SupplementalMatchDomains").unwrap(),
-        ["corp.example", "lab.example"]
-    );
-
-    let servers_only = dns_entity(&Dns {
-        search_domains: Vec::new(),
-        match_domains: Vec::new(),
-        ..dns
-    });
-    assert!(strings(&servers_only, "SearchDomains").is_none());
-    assert!(strings(&servers_only, "SupplementalMatchDomains").is_none());
-}
-
-#[test]
 fn a_watch_stops_at_once_after_it_starts() {
     Watch::start(|| {}).unwrap().stop();
 }

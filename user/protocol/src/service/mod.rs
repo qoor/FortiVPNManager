@@ -16,8 +16,6 @@ pub enum ServiceMessage {
     HelperDisconnected,
     /// The Helper could not be started or reached.
     HelperStartFailed(HelperStartFailure),
-    /// The Helper waits for the user's approval in the system settings.
-    HelperApprovalNeeded,
     /// The Helper answered a request.
     HelperReplied(AppResponse),
     /// A request of this kind could not be sent to the Helper, or the connection closed before its

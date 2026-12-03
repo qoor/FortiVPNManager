@@ -72,8 +72,7 @@ impl VpnAppService {
         // - A change of the VPN connection state the Helper told of, and whether the Helper is
         //   connected, go to the VPN connection controller. That the Helper is connected also
         //   goes to the update manager.
-        // - That the Helper could not be started goes to the VPN connection controller. That it
-        //   waits for the user's approval goes to the VPN connection controller and to the UI.
+        // - That the Helper could not be started goes to the VPN connection controller.
         // - The closing of the connection to the Helper also has the Helper link manager start
         //   the Helper and connect again.
         // - A need for the VPN account or for an OTP, and that the OTP is no longer needed, go to

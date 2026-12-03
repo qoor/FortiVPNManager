@@ -15,7 +15,7 @@ use crate::protocol::{
     VpnStateChange,
 };
 
-const SETTINGS: &str = r#"{"host":"vpn.example.com","port":443,"realm":null,"username":"alice","password":"password","certificates":["pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A="],"dtls":false}"#;
+const SETTINGS: &str = r#"{"host":"vpn.example.com","port":443,"username":"alice","password":"password","certificates":["pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A="],"dtls":false}"#;
 
 const LINE: &str =
     r#"{"time":1795943405161,"session":1795943400,"source":1,"level":1,"text":"Connected"}"#;
@@ -24,7 +24,6 @@ fn settings() -> SessionSettings {
     SessionSettings {
         host: "vpn.example.com".to_owned(),
         port: 443,
-        realm: None,
         username: "alice".to_owned(),
         password: "password".to_owned(),
         certificates: vec!["pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A=".to_owned()],
@@ -40,7 +39,6 @@ fn requests() -> Vec<AppRequest> {
         AppRequest::Refresh(RefreshRequest {
             replacing: SessionId(288_936_000),
             settings: SessionSettings {
-                realm: Some("staff".to_owned()),
                 dtls: true,
                 ..settings()
             },
@@ -56,7 +54,7 @@ fn requests() -> Vec<AppRequest> {
         AppRequest::ReadExceptionRules(ExceptionRulesReadRequest {}),
         AppRequest::WriteExceptionRules(ExceptionRulesWriteRequest {
             networks: vec![Ipv4Network::new(Ipv4Addr::new(10, 20, 161, 0), 24).unwrap()],
-            targets: vec![Ipv4Network::host(Ipv4Addr::new(10, 30, 161, 16))],
+            targets: vec![Ipv4Network::new(Ipv4Addr::new(10, 30, 161, 16), 32).unwrap()],
         }),
         AppRequest::PrepareUpdate(UpdatePrepareRequest {
             installer: "/Users/alice/Downloads/FortiVPNManager-26.3.0.pkg".to_owned(),
@@ -111,7 +109,7 @@ fn responses() -> Vec<AppResponse> {
         }),
         AppResponse::ReadExceptionRules(ExceptionRulesReadResponse {
             networks: Vec::new(),
-            targets: vec![Ipv4Network::host(Ipv4Addr::new(10, 30, 161, 16))],
+            targets: vec![Ipv4Network::new(Ipv4Addr::new(10, 30, 161, 16), 32).unwrap()],
             state: route_state(),
         }),
         AppResponse::WriteExceptionRules(ExceptionRulesWriteResponse {
@@ -311,6 +309,7 @@ fn a_recorded_line_of_version_1_has_its_fixed_form() {
     };
     assert_eq!(HelperMessage::encode_log(&line), form.as_bytes());
     for form in [
+        form.replace("1795943405161", "253402207200000"),
         form,
         r#"{"channel":3,"body":{"time":0,"session":0,"source":2,"level":2,"text":""}}"#.to_owned(),
     ] {
@@ -340,6 +339,8 @@ fn a_recorded_line_the_helper_may_not_send_is_refused() {
         (r#""level":1"#, r#""level":0"#),
         (r#""level":1"#, r#""level":3"#),
         (r#""time":1795943405161"#, r#""time":-1"#),
+        (r#""time":1795943405161"#, r#""time":253402207200001"#),
+        (r#""time":1795943405161"#, r#""time":18446744073709551615"#),
         (r#""session":1795943400"#, r#""session":"1795943400""#),
         (r#","text":"Connected""#, ""),
         (r#""text":"Connected""#, r#""text":"Connected","later":1"#),
