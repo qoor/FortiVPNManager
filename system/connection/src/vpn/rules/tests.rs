@@ -3,7 +3,6 @@ use std::sync::mpsc;
 
 use fvm_common_base::protocol::{Credential, TunnelSetupStep};
 use fvm_system_openconnect::Commands;
-use fvm_system_protocol::service::TunnelSetupFailure;
 
 use super::*;
 use crate::vpn::{Facts, Setup, Stop};
@@ -299,14 +298,6 @@ fn a_session_numbered_no_later_than_the_last_one_takes_the_next_number() {
 }
 
 #[test]
-fn a_session_is_connecting_until_its_tunnel_is_up() {
-    let sessions = [session(43, ALICE), connected(42, ALICE)];
-    assert!(connecting(&sessions, SessionId(43)));
-    assert!(!connecting(&sessions, SessionId(42)));
-    assert!(!connecting(&sessions, SessionId(44)));
-}
-
-#[test]
 fn a_stage_counts_only_when_it_is_further() {
     let mut reached = session(43, ALICE);
     reached.stage = SessionStage::OtpPrompted;
@@ -329,10 +320,7 @@ fn the_tunnel_settings_are_applied_only_for_a_session_not_stopping() {
 fn outcome(session: u64, failure: Option<TunnelSetupStep>) -> TunnelSetupOutcome {
     TunnelSetupOutcome {
         session: SessionId(session),
-        failure: failure.map(|step| TunnelSetupFailure {
-            step,
-            error: "failed".to_owned(),
-        }),
+        failure,
     }
 }
 
@@ -458,7 +446,6 @@ fn a_session_ended_unasked_and_without_a_problem_was_ended_by_openconnect() {
     assert_eq!(facts.ended_by, EndedBy::OpenConnect);
     assert_eq!(facts.stage, SessionStage::Connected);
     assert_eq!(facts.code, Some(-32));
-    assert!(!facts.detached);
 }
 
 #[test]
@@ -493,7 +480,6 @@ fn a_session_asked_to_stop_was_ended_by_the_request_and_its_connection_cancelled
 fn a_session_left_running_has_no_code() {
     let at = Instant::now();
     let facts = end_facts(&stopping(connected(42, ALICE), EndedBy::Request, at), None);
-    assert!(facts.detached);
     assert_eq!(facts.code, None);
 }
 

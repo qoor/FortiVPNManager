@@ -151,13 +151,6 @@ pub(super) fn next_id(last: Option<SessionId>, now: SystemTime) -> SessionId {
     }
 }
 
-/// Whether `session` is held and not connected yet.
-pub(super) fn connecting(sessions: &[Session], session: SessionId) -> bool {
-    sessions
-        .iter()
-        .any(|held| held.id == session && held.tunnel.is_none())
-}
-
 /// Whether `stage` is further than the session got so far.
 pub(super) fn advanced(session: &Session, stage: SessionStage) -> bool {
     stage > session.stage
@@ -240,7 +233,6 @@ pub(super) fn end_facts(session: &Session, code: Option<i32>) -> SessionEndFacts
         device_failed: facts.device_failed,
         tunnel_problem: facts.tunnel_problem,
         setup_failure: facts.setup_failure,
-        detached: code.is_none(),
         code,
     }
 }

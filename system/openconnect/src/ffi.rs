@@ -60,7 +60,7 @@ pub(crate) struct OcSplitInclude {
 #[repr(C)]
 pub(crate) struct OcIpInfo {
     pub(crate) addr: *const c_char,
-    pub(crate) netmask: *const c_char,
+    _netmask: *const c_char,
     _addr6: *const c_char,
     _netmask6: *const c_char,
     _dns: [*const c_char; 3],

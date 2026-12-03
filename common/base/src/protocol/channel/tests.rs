@@ -162,9 +162,7 @@ fn route_state() -> ExceptionRouteStateChange {
 /// The bytes the Helper sends for a message that was read.
 fn sent_again(message: &HelperMessage) -> Vec<u8> {
     match message {
-        HelperMessage::Response { sequence, response } => {
-            HelperMessage::encode_response(*sequence, response)
-        }
+        HelperMessage::Response(response) => HelperMessage::encode_response(response),
         HelperMessage::StateChange(change) => HelperMessage::encode_state_change(change),
         HelperMessage::Log(line) => HelperMessage::encode_log(line),
     }
@@ -197,76 +195,65 @@ fn an_answer_has_the_kind_of_the_request_it_answers() {
 #[test]
 fn a_request_of_version_1_has_its_fixed_form() {
     assert_eq!(
-        AppMessage::encode(
-            7,
-            &AppRequest::Connect(ConnectRequest {
-                settings: settings()
-            })
-        ),
-        format!(r#"{{"channel":1,"sequence":7,"kind":1,"body":{{"settings":{SETTINGS}}}}}"#)
-            .as_bytes()
+        AppMessage::encode(&AppRequest::Connect(ConnectRequest {
+            settings: settings()
+        })),
+        format!(r#"{{"channel":1,"kind":1,"body":{{"settings":{SETTINGS}}}}}"#).as_bytes()
     );
     assert_eq!(
-        AppMessage::encode(u64::MAX, &AppRequest::Quit(AppQuitRequest {})),
-        br#"{"channel":1,"sequence":18446744073709551615,"kind":12,"body":{}}"#
+        AppMessage::encode(&AppRequest::Quit(AppQuitRequest {})),
+        br#"{"channel":1,"kind":12,"body":{}}"#
     );
 }
 
 #[test]
 fn every_request_is_read_as_it_was_sent() {
-    for (request, sequence) in requests().iter().zip(1..) {
-        let sent = AppMessage::encode(sequence, request);
+    for request in &requests() {
+        let sent = AppMessage::encode(request);
         let read = AppMessage::decode(&sent).unwrap();
-        assert_eq!(AppMessage::encode(read.sequence, &read.request), sent);
+        assert_eq!(AppMessage::encode(&read.request), sent);
     }
 }
 
 #[test]
 fn an_answer_of_version_1_has_its_fixed_form() {
     assert_eq!(
-        HelperMessage::encode_response(
-            7,
-            &AppResponse::SubmitOtp(OtpSubmissionResponse { refusal: None })
-        ),
-        br#"{"channel":1,"sequence":7,"kind":4,"body":{"refusal":null}}"#
+        HelperMessage::encode_response(&AppResponse::SubmitOtp(OtpSubmissionResponse {
+            refusal: None
+        })),
+        br#"{"channel":1,"kind":4,"body":{"refusal":null}}"#
     );
 }
 
 #[test]
 fn an_update_answer_of_version_1_has_its_fixed_form() {
     assert_eq!(
-        HelperMessage::encode_response(
-            7,
-            &AppResponse::PrepareUpdate(UpdatePrepareResponse {
-                version: Some(Version {
-                    major: 26,
-                    minor: 3,
-                    patch: 0,
-                }),
-                refusal: None,
-            })
-        ),
-        br#"{"channel":1,"sequence":7,"kind":8,"body":{"version":"26.3.0","refusal":null}}"#
+        HelperMessage::encode_response(&AppResponse::PrepareUpdate(UpdatePrepareResponse {
+            version: Some(Version {
+                major: 26,
+                minor: 3,
+                patch: 0,
+            }),
+            refusal: None,
+        })),
+        br#"{"channel":1,"kind":8,"body":{"version":"26.3.0","refusal":null}}"#
     );
     assert_eq!(
-        HelperMessage::encode_response(
-            8,
-            &AppResponse::InstallUpdate(UpdateInstallResponse {
-                installer: None,
-                refusal: Some(UpdateRefusal {
-                    reason: UpdateRefusalReason::RequestPending,
-                    file: None,
-                }),
-            })
-        ),
-        br#"{"channel":1,"sequence":8,"kind":9,"body":{"installer":null,"refusal":{"reason":9,"file":null}}}"#
+        HelperMessage::encode_response(&AppResponse::InstallUpdate(UpdateInstallResponse {
+            installer: None,
+            refusal: Some(UpdateRefusal {
+                reason: UpdateRefusalReason::RequestPending,
+                file: None,
+            }),
+        })),
+        br#"{"channel":1,"kind":9,"body":{"installer":null,"refusal":{"reason":9,"file":null}}}"#
     );
 }
 
 #[test]
 fn every_answer_is_read_as_it_was_sent() {
-    for (response, sequence) in responses().iter().zip(1..) {
-        let sent = HelperMessage::encode_response(sequence, response);
+    for response in &responses() {
+        let sent = HelperMessage::encode_response(response);
         let read = HelperMessage::decode(&sent).unwrap();
         assert_eq!(sent_again(&read), sent);
     }
@@ -323,8 +310,6 @@ fn a_recorded_line_the_helper_may_not_send_is_refused() {
     for message in [
         r#"{"channel":3}"#.to_owned(),
         format!(r#"{{"channel":3,"kind":1,"body":{LINE}}}"#),
-        format!(r#"{{"channel":3,"sequence":1,"body":{LINE}}}"#),
-        format!(r#"{{"channel":3,"sequence":null,"body":{LINE}}}"#),
         format!(r#"{{"channel":3,"kind":null,"body":{LINE}}}"#),
         format!(r#"{{"channel":3,"body":{LINE},"later":1}}"#),
     ] {
@@ -357,21 +342,18 @@ fn a_recorded_line_the_helper_may_not_send_is_refused() {
 fn what_an_app_may_not_send_is_refused() {
     for bytes in [
         &b"not json"[..],
-        br#"{"channel":0,"sequence":1,"kind":1,"body":{}}"#,
-        br#"{"channel":4,"sequence":1,"kind":1,"body":{}}"#,
-        br#"{"channel":2,"sequence":1,"kind":1,"body":{}}"#,
-        br#"{"channel":3,"sequence":1,"kind":1,"body":{}}"#,
+        br#"{"channel":0,"kind":1,"body":{}}"#,
+        br#"{"channel":4,"kind":1,"body":{}}"#,
         br#"{"channel":2,"kind":1,"body":{}}"#,
+        br#"{"channel":3,"kind":1,"body":{}}"#,
         br#"{"channel":3,"body":{}}"#,
-        br#"{"channel":1,"kind":1,"body":{}}"#,
-        br#"{"channel":1,"sequence":1,"body":{}}"#,
-        br#"{"channel":1,"sequence":1,"kind":0,"body":{}}"#,
-        br#"{"channel":1,"sequence":1,"kind":13,"body":{}}"#,
-        br#"{"channel":1,"sequence":-1,"kind":1,"body":{}}"#,
-        br#"{"channel":1,"sequence":1,"kind":"1","body":{}}"#,
-        br#"{"channel":1,"sequence":1,"kind":1}"#,
-        br#"{"channel":1,"sequence":1,"kind":1,"body":null}"#,
-        br#"{"channel":1,"sequence":1,"kind":1,"body":{},"later":1}"#,
+        br#"{"channel":1,"body":{}}"#,
+        br#"{"channel":1,"kind":0,"body":{}}"#,
+        br#"{"channel":1,"kind":13,"body":{}}"#,
+        br#"{"channel":1,"kind":"1","body":{}}"#,
+        br#"{"channel":1,"kind":1}"#,
+        br#"{"channel":1,"kind":1,"body":null}"#,
+        br#"{"channel":1,"kind":1,"body":{},"later":1}"#,
     ] {
         assert!(AppMessage::decode(bytes).is_err());
     }
@@ -383,14 +365,11 @@ fn what_the_helper_may_not_send_is_refused() {
         &b"not json"[..],
         br#"{"channel":0,"body":{}}"#,
         br#"{"channel":4,"body":{}}"#,
-        br#"{"channel":1,"kind":1,"body":{}}"#,
-        br#"{"channel":1,"sequence":1,"body":{}}"#,
-        br#"{"channel":1,"sequence":1,"kind":13,"body":{}}"#,
+        br#"{"channel":1,"body":{}}"#,
+        br#"{"channel":1,"kind":13,"body":{}}"#,
         br#"{"channel":2,"body":{}}"#,
         br#"{"channel":2,"kind":0,"body":{}}"#,
         br#"{"channel":2,"kind":4,"body":{}}"#,
-        br#"{"channel":2,"sequence":1,"kind":1,"body":{}}"#,
-        br#"{"channel":2,"sequence":null,"kind":1,"body":{}}"#,
     ] {
         assert!(HelperMessage::decode(bytes).is_err());
     }
@@ -398,10 +377,7 @@ fn what_the_helper_may_not_send_is_refused() {
 
 #[test]
 fn a_message_whose_values_have_no_names_is_refused() {
-    for bytes in [
-        &b"[1,1,1,{}]"[..],
-        br#"{"channel":1,"sequence":1,"kind":1,"body":[]}"#,
-    ] {
+    for bytes in [&b"[1,1,{}]"[..], br#"{"channel":1,"kind":1,"body":[]}"#] {
         assert!(AppMessage::decode(bytes).is_err());
         assert!(HelperMessage::decode(bytes).is_err());
     }
@@ -418,7 +394,7 @@ fn a_message_whose_values_have_no_names_is_refused() {
 #[test]
 fn a_body_that_holds_a_field_that_is_not_known_is_refused() {
     for kind in 1..=12 {
-        let bytes = format!(r#"{{"channel":1,"sequence":1,"kind":{kind},"body":{{"later":1}}}}"#);
+        let bytes = format!(r#"{{"channel":1,"kind":{kind},"body":{{"later":1}}}}"#);
         assert!(
             AppMessage::decode(bytes.as_bytes()).is_err(),
             "request {kind}"

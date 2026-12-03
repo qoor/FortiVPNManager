@@ -1,5 +1,4 @@
 mod exception;
-mod tunnel;
 
 use std::collections::BTreeMap;
 use std::io;
@@ -18,8 +17,7 @@ use fvm_common_os_api::network::{self, Added, PrimaryNetwork, Route, Watch};
 use fvm_system_log::LogManager;
 use fvm_system_protocol::service::{
     ExceptionRoute, ExceptionRouteState, ExceptionRoutesRecord, Requester, ServiceClient,
-    ServiceMessage, SessionEnd, TunnelRouteState, TunnelSetup, TunnelSetupFailure,
-    TunnelSetupOutcome,
+    ServiceMessage, SessionEnd, TunnelRouteState, TunnelSetup, TunnelSetupOutcome,
 };
 
 use self::exception::Rules;
@@ -102,6 +100,12 @@ struct Tunnel {
 struct Gateway {
     device: String,
     router: Ipv4Addr,
+}
+
+/// The step of applying tunnel settings that failed, with why.
+struct SetupFailure {
+    step: TunnelSetupStep,
+    error: io::Error,
 }
 
 impl NetworkManager {
@@ -218,17 +222,13 @@ impl NetworkManager {
         self.service
             .push(ServiceMessage::TunnelSetupDone(TunnelSetupOutcome {
                 session: setup.session,
-                failure,
+                failure: failure.map(|failure| failure.step),
             }));
     }
 
     /// Applies the settings of `setup`. What a step that fails leaves of the steps before it is
     /// undone.
-    fn apply_tunnel(
-        &self,
-        state: &mut State,
-        setup: &TunnelSetup,
-    ) -> Result<(), TunnelSetupFailure> {
+    fn apply_tunnel(&self, state: &mut State, setup: &TunnelSetup) -> Result<(), SetupFailure> {
         match network::primary_network() {
             Ok(network) => state.network = network,
             Err(error) => log(Some(setup.session), LogLevel::Error, &cannot_read(&error)),
@@ -250,11 +250,7 @@ impl NetworkManager {
         applied
     }
 
-    fn apply_steps(
-        &self,
-        state: &mut State,
-        setup: &TunnelSetup,
-    ) -> Result<(), TunnelSetupFailure> {
+    fn apply_steps(&self, state: &mut State, setup: &TunnelSetup) -> Result<(), SetupFailure> {
         network::set_tunnel_address(&setup.device, setup.address, setup.mtu)
             .map_err(failure(TunnelSetupStep::Device))?;
         state.failed.clear();
@@ -304,7 +300,7 @@ impl NetworkManager {
 
     fn revert_tunnel(&self, end: &SessionEnd) {
         let mut state = self.state();
-        self.revert(&mut state, end.session, end.facts.detached);
+        self.revert(&mut state, end.session, end.facts.code.is_none());
     }
 
     /// Undoes the tunnel settings of `session`. Its routes and its address go with its device; the
@@ -546,7 +542,7 @@ impl NetworkManager {
 /// tunnel before carries is moved to it; a network sent around the tunnels is left out.
 fn take_routes(state: &mut State, setup: &TunnelSetup) -> io::Result<()> {
     let newest = state.tunnels.len() - 1;
-    for destination in tunnel::routes(setup) {
+    for &destination in &setup.routes {
         if exception::covers(
             state.routes.iter().chain(&state.found),
             &state.on_own_network,
@@ -707,11 +703,8 @@ fn exception_route(route: &ExceptionRoute) -> Route {
     }
 }
 
-fn failure(step: TunnelSetupStep) -> impl Fn(io::Error) -> TunnelSetupFailure {
-    move |error| TunnelSetupFailure {
-        step,
-        error: error.to_string(),
-    }
+fn failure(step: TunnelSetupStep) -> impl Fn(io::Error) -> SetupFailure {
+    move |error| SetupFailure { step, error }
 }
 
 fn step_name(step: TunnelSetupStep) -> &'static str {

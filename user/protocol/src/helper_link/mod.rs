@@ -67,23 +67,23 @@ impl HelperLinkManager {
 
     fn send(&self, _request: &AppRequest) {
         todo!("send the request to the Helper");
-        // The request goes out on the request channel with a sequence number, and its kind is
-        // kept under that number until its answer arrives.
+        // The request goes out on the request channel, and the count of the requests of its kind
+        // waiting for an answer goes up by one.
         // A request made while the Helper is not connected is reported back as unanswered.
     }
 
     fn handle(&self, _event: &ChannelEvent) {
         todo!("handle what the channel reader saw");
         // A message arrived, sorted by its channel:
-        // - An answer is matched to its request by the sequence number and reported.
+        // - An answer is reported by its kind, and the count of its kind goes down by one.
         // - A state change is reported to the main service, as a change of the VPN connection
         //   state or of the exception routes' state.
         // - A log line is recorded through the log manager; it does not go to the main service.
         // - A message that cannot be read is recorded in the log as an error and dropped.
         //
         // The connection closed:
-        // - The requests still waiting for an answer are reported back as unanswered, and the
-        //   closing is reported to the main service.
+        // - As many requests of each kind as are still waiting for an answer are reported back as
+        //   unanswered, and the closing is reported to the main service.
     }
 
     fn stop(&self) {

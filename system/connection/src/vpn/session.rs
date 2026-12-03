@@ -1,5 +1,4 @@
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
 use fvm_common_base::protocol::{Credential, LogLevel, SessionId, SessionSettings};
@@ -39,7 +38,6 @@ pub(super) fn run(
         otp: Mutex::new(otp),
         queue,
         forms: Mutex::default(),
-        gateway_connected: AtomicBool::new(false),
     };
     let code = connect(&link, commands);
     link.report(SessionEvent::Ended(code));
@@ -79,7 +77,6 @@ struct Link<'a> {
     queue: &'a Sender<VpnWork>,
     /// The kinds of form the gateway sent so far.
     forms: Mutex<Vec<Credential>>,
-    gateway_connected: AtomicBool,
 }
 
 impl Link<'_> {
@@ -110,9 +107,7 @@ impl Handler for Link<'_> {
             self.report(SessionEvent::CertificateRejected(hash.to_owned()));
             return false;
         }
-        if !self.gateway_connected.swap(true, Ordering::SeqCst) {
-            self.report(SessionEvent::GatewayConnected);
-        }
+        self.report(SessionEvent::GatewayConnected);
         true
     }
 

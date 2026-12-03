@@ -33,9 +33,9 @@ impl Installer for UpdateManager {
     fn start_installer(
         installer: &Path,
         records: &Path,
-        install: u64,
+        _install: u64,
     ) -> io::Result<Self::Installation> {
-        installation::start_installer(installer, records, install)
+        installation::start_installer(installer, records)
     }
 
     fn installer_process(installation: &Self::Installation) -> Option<u32> {
