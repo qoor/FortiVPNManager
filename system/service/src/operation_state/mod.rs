@@ -1,3 +1,5 @@
+mod record_storage;
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -5,13 +7,14 @@ use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use fvm_common_base::protocol::{LogLevel, SessionId};
-use fvm_common_os_api::folders;
 use fvm_system_log::LogManager;
 use fvm_system_protocol::service::{
     ExceptionRoutesRecord, ServiceClient, ServiceMessage, TunnelSettingsRecord,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use self::record_storage::RecordStorage;
 
 const STATE_FILE: &str = "helper_state.json";
 /// Written in full, then renamed over the state file.
@@ -52,7 +55,7 @@ impl OperationStateManager {
             service,
             queue,
             work: Mutex::new(work),
-            folder: folders::helper_records(),
+            folder: Self::record_folder(),
         }
     }
 
@@ -63,7 +66,7 @@ impl OperationStateManager {
     ///
     /// Panics if the folder cannot be made and the logs were not made ready.
     pub fn init(&self) {
-        if let Err(error) = folders::make_records(&self.folder) {
+        if let Err(error) = Self::make_record_folder(&self.folder) {
             LogManager::record_helper(
                 None,
                 LogLevel::Error,

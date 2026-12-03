@@ -5,8 +5,10 @@ use std::str;
 use fvm_common_base::protocol::{
     UpdateFile, UpdatePrepareRequest, UpdateRefusal, UpdateRefusalReason, Version,
 };
-use fvm_common_os_api::installer::INSTALLER_EXTENSION;
 use ring::signature::{ED25519, UnparsedPublicKey};
+
+use super::UpdateManager;
+use super::installer::Installer;
 
 /// A refused request: the answer to the app, and why in English for the logs.
 pub(super) struct Refused {
@@ -54,7 +56,8 @@ pub(super) fn check_request(request: &UpdatePrepareRequest) -> Result<(String, V
                 UpdateRefusalReason::InvalidValue,
                 Some(UpdateFile::Installer),
                 format!(
-                    "the installer is not named FortiVPNManager-<version>.{INSTALLER_EXTENSION}"
+                    "the installer is not named FortiVPNManager-<version>.{}",
+                    UpdateManager::INSTALLER_EXTENSION
                 ),
             )
         })
@@ -65,7 +68,7 @@ pub(super) fn check_request(request: &UpdatePrepareRequest) -> Result<(String, V
 pub(super) fn installer_version(name: &str) -> Option<Version> {
     let version = name
         .strip_prefix("FortiVPNManager-")?
-        .strip_suffix(INSTALLER_EXTENSION)?
+        .strip_suffix(UpdateManager::INSTALLER_EXTENSION)?
         .strip_suffix('.')?;
     Version::parse(version)
 }

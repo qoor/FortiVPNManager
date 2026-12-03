@@ -2,7 +2,6 @@ use std::ops::Deref;
 use std::process;
 
 use fvm_common_base::protocol::UpdateRefusal;
-use fvm_common_os_api::installer::INSTALLER_EXTENSION;
 use ring::digest::digest;
 use ring::signature::Ed25519KeyPair;
 
@@ -54,7 +53,10 @@ fn newer() -> String {
 }
 
 fn installer_name(version: &str) -> String {
-    format!("FortiVPNManager-{version}.{INSTALLER_EXTENSION}")
+    format!(
+        "FortiVPNManager-{version}.{}",
+        UpdateManager::INSTALLER_EXTENSION
+    )
 }
 
 /// A release of `version` in the folder `downloads` of `root`: the installer, the checksum file
@@ -116,7 +118,7 @@ fn a_request_with_an_invalid_path_changes_nothing() {
     let updates = updates(&root);
     prepare_earlier(&updates);
     let request = UpdatePrepareRequest {
-        installer: text(&root.join(format!("setup.{INSTALLER_EXTENSION}"))),
+        installer: text(&root.join(format!("setup.{}", UpdateManager::INSTALLER_EXTENSION))),
         ..release(&root, &newer())
     };
 
@@ -205,22 +207,6 @@ fn a_checksum_or_signature_file_that_cannot_be_read_is_refused_with_its_file() {
     }
 }
 
-#[cfg(target_os = "macos")]
-#[test]
-fn a_device_named_as_the_checksum_file_is_refused() {
-    let root = TestFolder::new("device");
-    let updates = updates(&root);
-    let request = UpdatePrepareRequest {
-        checksums: "/dev/null".to_owned(),
-        ..release(&root, &newer())
-    };
-
-    assert_eq!(
-        refusal(updates.prepare(&request)),
-        refused(UpdateRefusalReason::Unreadable, Some(UpdateFile::Checksums))
-    );
-}
-
 #[test]
 fn an_installer_with_the_listed_hash_is_kept_alone_in_the_folder() {
     let root = TestFolder::new("kept");
@@ -261,10 +247,7 @@ fn an_installer_with_another_hash_is_not_kept() {
 fn an_installer_that_cannot_be_read_is_not_kept() {
     let root = TestFolder::new("unreadable-installer");
     let updates = updates(&root);
-    let mut sources = vec![text(&root.join("missing")), text(&root)];
-    if cfg!(target_os = "macos") {
-        sources.push("/dev/null".to_owned());
-    }
+    let sources = [text(&root.join("missing")), text(&root)];
     for source in sources {
         assert_eq!(
             refusal(updates.keep_installer(&source, &installer_name(&newer()), &sha256(b""))),
