@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::{self, JoinHandle};
 
 use fvm_common_base::protocol::{AppRequest, StateChange, VpnChange, VpnStateChange};
-use fvm_common_os_api::folders;
 use fvm_system_connection::network::{NetworkManager, NetworkWork};
 use fvm_system_connection::vpn::{VpnConnectionManager, VpnWork};
 use fvm_system_log::LogManager;
@@ -118,7 +117,7 @@ impl VpnHelperService {
     /// Panics if the main service was made ready before, a feature panics while it makes itself
     /// ready, or a thread cannot be started.
     pub fn init(&self) {
-        LogManager::init(folders::helper_logs());
+        LogManager::init();
         LogManager::subscribe(self.queue.clone());
         let client = || ServiceClient::new(self.queue.clone());
         let vpn = Arc::new(VpnConnectionManager::new(client()));

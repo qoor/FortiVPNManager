@@ -1,6 +1,5 @@
-pub mod folders;
+pub mod event_log;
 pub mod network;
 pub mod process;
 pub mod secrets;
-pub mod system_log;
 pub mod transport;

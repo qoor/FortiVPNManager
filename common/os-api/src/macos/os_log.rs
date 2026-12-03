@@ -1,9 +1,5 @@
 use std::ffi::{CStr, c_char, c_void};
 
-const SUBSYSTEM: &CStr = c"com.qoor.FortiVPNManager";
-const HELPER: &CStr = c"helper";
-const APP: &CStr = c"app";
-
 // SAFETY: the declarations are those of <os/log.h>, with the log object as an untyped pointer, and
 // `__dso_handle` is the symbol the linker gives every program for its own image.
 unsafe extern "C" {
@@ -25,47 +21,39 @@ unsafe extern "C" {
 #[unsafe(link_section = "__TEXT,__oslogstring,cstring_literals")]
 static FORMAT: [u8; 11] = *b"%{public}s\0";
 
-/// How serious a line in the OS log is.
+/// The type of a line in the unified log.
 #[derive(Clone, Copy)]
-pub enum Level {
+pub enum OsLogType {
+    Default,
     Info,
-    Notice,
     Error,
     Fault,
 }
 
-/// The OS log of one part of this product: the unified log.
-pub struct SystemLog {
+/// A log object of the unified log: one category of one subsystem.
+pub struct OsLog {
     log: *mut c_void,
 }
 
 // SAFETY: the system lets a log object be used from any thread and keeps it for the process.
-unsafe impl Send for SystemLog {}
+unsafe impl Send for OsLog {}
 
-impl SystemLog {
-    /// Opens the Helper's part of the OS log.
+impl OsLog {
+    /// The log object of `category` in `subsystem`.
     #[must_use]
-    pub fn helper() -> Self {
+    pub fn create(subsystem: &CStr, category: &CStr) -> Self {
         // SAFETY: both names are C strings that live through the call.
-        let log = unsafe { os_log_create(SUBSYSTEM.as_ptr(), HELPER.as_ptr()) };
+        let log = unsafe { os_log_create(subsystem.as_ptr(), category.as_ptr()) };
         Self { log }
     }
 
-    /// Opens the app's part of the OS log.
-    #[must_use]
-    pub fn app() -> Self {
-        // SAFETY: both names are C strings that live through the call.
-        let log = unsafe { os_log_create(SUBSYSTEM.as_ptr(), APP.as_ptr()) };
-        Self { log }
-    }
-
-    /// Writes one line, up to its first NUL.
-    pub fn write(&self, level: Level, text: &str) {
-        let kind = match level {
-            Level::Info => 0x01,
-            Level::Notice => 0x00,
-            Level::Error => 0x10,
-            Level::Fault => 0x11,
+    /// Writes one line of the type `kind`, up to its first NUL.
+    pub fn write(&self, kind: OsLogType, text: &str) {
+        let kind = match kind {
+            OsLogType::Default => 0x00,
+            OsLogType::Info => 0x01,
+            OsLogType::Error => 0x10,
+            OsLogType::Fault => 0x11,
         };
         let end = text.find('\0').unwrap_or(text.len());
         let mut text = text.as_bytes()[..end].to_vec();

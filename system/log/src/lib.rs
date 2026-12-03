@@ -1,6 +1,7 @@
+mod destination;
+
 use std::cell::Cell;
 use std::ops::{Deref, DerefMut};
-use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::thread;
@@ -8,15 +9,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fvm_common_base::log::{self, Entry, LogFolder};
 use fvm_common_base::protocol::{LogLevel, LogLine, LogSource, SessionId};
-use fvm_common_os_api::system_log::SystemLog;
 
-/// The level of a line in the OS log.
-pub use fvm_common_os_api::system_log::Level as SystemLogLevel;
+use self::destination::Destination;
 
 /// The time between two passes that delete the days kept too long.
 const DISCARD_PERIOD: Duration = Duration::from_hours(24);
 
-static SYSTEM: LazyLock<Mutex<SystemLog>> = LazyLock::new(|| Mutex::new(SystemLog::helper()));
+static SYSTEM: LazyLock<Mutex<<LogManager as Destination>::SystemLog>> =
+    LazyLock::new(|| Mutex::new(LogManager::open_system_log()));
 static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
 
 thread_local! {
@@ -24,20 +24,30 @@ thread_local! {
     static RECORDING: Cell<bool> = const { Cell::new(false) };
 }
 
+/// The level of a line in the OS log.
+#[derive(Clone, Copy)]
+pub enum SystemLogLevel {
+    Info,
+    Notice,
+    Error,
+    Fault,
+}
+
 /// The Helper's logs. Every feature records through it; it does not depend on the main service.
 pub struct LogManager;
 
 impl LogManager {
-    /// Makes the logs ready for lines to be recorded in the log folder at `root`, and starts the
+    /// Makes the logs ready for lines to be recorded in the Helper's log folder, and starts the
     /// passes that delete the days kept too long: one now and one after every `DISCARD_PERIOD`.
     /// The Helper calls it once.
     ///
     /// # Panics
     ///
-    /// Panics if a thread panicked while it recorded.
-    pub fn init(root: PathBuf) {
+    /// Panics if the system does not say where the Helper's log folder is, or a thread panicked
+    /// while it recorded.
+    pub fn init() {
         *recorder() = Some(Recorder {
-            folder: LogFolder::new(root),
+            folder: LogFolder::new(Self::log_folder()),
             subscriber: None,
         });
         thread::spawn(|| {
@@ -74,10 +84,11 @@ impl LogManager {
     ///
     /// Panics if a thread panicked while it recorded.
     pub fn record_system(level: SystemLogLevel, text: &str) {
-        SYSTEM
-            .lock()
-            .expect("no thread panicked while it recorded")
-            .write(level, text);
+        Self::write_system_log(
+            &SYSTEM.lock().expect("no thread panicked while it recorded"),
+            level,
+            text,
+        );
         if !RECORDING.get()
             && let Some(recorder) = recorder().as_mut()
         {

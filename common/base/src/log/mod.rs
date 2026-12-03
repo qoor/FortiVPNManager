@@ -1,14 +1,15 @@
+mod storage;
+
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Write};
-#[cfg(unix)]
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 
+use self::storage::Storage;
 use crate::protocol::{LogLevel, LogSource, SessionId};
 
 /// How many months, by the calendar, the lines of a day are kept.
@@ -72,9 +73,8 @@ fn local(time: u64, zone: &TimeZone) -> Zoned {
 /// file: `2026/11/29/2026-11-29_18.log`.
 pub struct LogFolder {
     root: PathBuf,
-    /// The permissions a file is made with.
-    #[cfg(unix)]
-    mode: u32,
+    /// Whether a file is asked of the OS for its owner alone.
+    private: bool,
     open: Option<Open>,
     seen: HashSet<u64>,
 }
@@ -92,20 +92,18 @@ impl LogFolder {
     pub fn new(root: PathBuf) -> Self {
         Self {
             root,
-            #[cfg(unix)]
-            mode: 0o666,
+            private: false,
             open: None,
             seen: HashSet::new(),
         }
     }
 
-    /// The log folder at `root`, whose files are made for their owner alone to read and write.
-    /// Nothing is made or touched until a line is written.
-    #[cfg(unix)]
+    /// The log folder at `root`, whose files are asked of the OS for their owner alone to read and
+    /// write. Nothing is made or touched until a line is written.
     #[must_use]
     pub fn private(root: PathBuf) -> Self {
         Self {
-            mode: 0o600,
+            private: true,
             ..Self::new(root)
         }
     }
@@ -159,11 +157,7 @@ impl LogFolder {
     fn open_hour(&self, date: Date, hour: i8) -> io::Result<Open> {
         let day = day_of(&self.root, date);
         fs::create_dir_all(&day)?;
-        let mut options = OpenOptions::new();
-        options.append(true).create(true);
-        #[cfg(unix)]
-        options.mode(self.mode);
-        let file = options.open(day.join(format!("{date}_{hour:02}.log")))?;
+        let file = Self::open_log_file(&day.join(format!("{date}_{hour:02}.log")), self.private)?;
         let empty = file.metadata()?.len() == 0;
         Ok(Open {
             date,
