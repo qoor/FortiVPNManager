@@ -102,15 +102,7 @@ pub trait Handler: Sync {
 pub struct IpInfo {
     pub address: Option<String>,
     pub netmask: Option<String>,
-    pub address6: Option<String>,
-    pub netmask6: Option<String>,
-    pub dns: Vec<String>,
-    /// The WINS servers.
-    pub nbns: Vec<String>,
-    /// The domains a short name is tried in, separated by spaces.
-    pub domain: Option<String>,
     pub mtu: i32,
-    pub split_dns: Vec<String>,
     /// The networks that go through the tunnel.
     pub split_includes: Vec<String>,
     /// The networks that go around the tunnel.
@@ -238,7 +230,7 @@ impl<'h> Session<'h> {
         Ok(session)
     }
 
-    /// Sets the gateway to `url`, such as `https://vpn.example.com:443/realm`. Returns
+    /// Sets the gateway to `url`, such as `https://vpn.example.com:443/`. Returns
     /// openconnect's code, 0 when it took the URL.
     #[must_use]
     pub fn parse_url(&self, url: &str) -> i32 {
@@ -501,17 +493,7 @@ unsafe fn ip_info(vpninfo: *mut OpenConnectInfo) -> IpInfo {
         IpInfo {
             address: text(info.addr),
             netmask: text(info.netmask),
-            address6: text(info.addr6),
-            netmask6: text(info.netmask6),
-            dns: info.dns.iter().filter_map(|&server| text(server)).collect(),
-            nbns: info
-                .nbns
-                .iter()
-                .filter_map(|&server| text(server))
-                .collect(),
-            domain: text(info.domain),
             mtu: info.mtu,
-            split_dns: routes(info.split_dns),
             split_includes: routes(info.split_includes),
             split_excludes: routes(info.split_excludes),
             gateway: text(info.gateway_addr),

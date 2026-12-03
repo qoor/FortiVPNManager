@@ -9,21 +9,18 @@ use windows_sys::Win32::Foundation::{
     HANDLE, NO_ERROR, WIN32_ERROR,
 };
 use windows_sys::Win32::NetworkManagement::IpHelper::{
-    CancelMibChangeNotify2, ConvertInterfaceAliasToLuid, ConvertInterfaceGuidToLuid,
-    ConvertInterfaceLuidToGuid, CreateIpForwardEntry2, CreateUnicastIpAddressEntry,
-    DNS_INTERFACE_SETTINGS, DNS_INTERFACE_SETTINGS_VERSION1, DNS_SETTING_NAMESERVER,
-    DeleteIpForwardEntry2, FreeMibTable, GetIfEntry2, GetIpForwardTable2, GetIpInterfaceEntry,
-    GetUnicastIpAddressTable, InitializeIpForwardEntry, InitializeIpInterfaceEntry,
-    InitializeUnicastIpAddressEntry, MIB_IF_ROW2, MIB_IPFORWARD_ROW2, MIB_IPFORWARD_TABLE2,
-    MIB_IPINTERFACE_ROW, MIB_NOTIFICATION_TYPE, MIB_UNICASTIPADDRESS_ROW,
+    CancelMibChangeNotify2, ConvertInterfaceAliasToLuid, CreateIpForwardEntry2,
+    CreateUnicastIpAddressEntry, DeleteIpForwardEntry2, FreeMibTable, GetIfEntry2,
+    GetIpForwardTable2, GetIpInterfaceEntry, GetUnicastIpAddressTable, InitializeIpForwardEntry,
+    InitializeIpInterfaceEntry, InitializeUnicastIpAddressEntry, MIB_IF_ROW2, MIB_IPFORWARD_ROW2,
+    MIB_IPFORWARD_TABLE2, MIB_IPINTERFACE_ROW, MIB_NOTIFICATION_TYPE, MIB_UNICASTIPADDRESS_ROW,
     MIB_UNICASTIPADDRESS_TABLE, NotifyIpInterfaceChange, NotifyRouteChange2,
-    NotifyUnicastIpAddressChange, SetInterfaceDnsSettings, SetIpInterfaceEntry,
+    NotifyUnicastIpAddressChange, SetIpInterfaceEntry,
 };
 use windows_sys::Win32::NetworkManagement::Ndis::{IfOperStatusUp, NET_LUID_LH};
 use windows_sys::Win32::Networking::WinSock::{
     AF_INET, IN_ADDR, IN_ADDR_0, IpDadStatePreferred, SOCKADDR_IN, SOCKADDR_INET,
 };
-use windows_sys::core::GUID;
 
 /// The network the device sends what no tunnel takes by.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -55,15 +52,6 @@ pub enum Added {
     New,
     /// The same route was in the table already, put there by someone else.
     AlreadyThere,
-}
-
-/// The DNS settings of a tunnel.
-pub struct Dns {
-    pub servers: Vec<Ipv4Addr>,
-    /// The domains a short name is tried in.
-    pub search_domains: Vec<String>,
-    /// The domains whose names the servers answer.
-    pub match_domains: Vec<String>,
 }
 
 /// The network the device is on; none when it is on no IPv4 network with a router. Of the default
@@ -176,46 +164,6 @@ pub fn delete_route(route: &Route) -> io::Result<()> {
 pub fn move_route(from: &Route, to: &Route) -> io::Result<()> {
     add_route(to)?;
     delete_route(from)
-}
-
-/// Where the DNS settings of the tunnel device `device` are written: the device's GUID.
-///
-/// # Errors
-///
-/// Returns the error when there is no such device.
-pub fn dns_target(device: &str) -> io::Result<String> {
-    let luid = luid(device)?;
-    let mut guid = GUID::default();
-    // SAFETY: Both values are live for the call, which reads the first and writes the second.
-    check(unsafe { ConvertInterfaceLuidToGuid(&raw const luid, &raw mut guid) })?;
-    Ok(guid_text(guid))
-}
-
-/// Makes the servers of `dns` the DNS servers of the device `target` names, in place of its
-/// others. Windows keeps them until they are replaced or cleared.
-///
-/// # Errors
-///
-/// Returns the error when `target` names no device, or the device does not take them.
-pub fn set_dns(target: &str, dns: &Dns) -> io::Result<()> {
-    let servers: Vec<String> = dns.servers.iter().map(ToString::to_string).collect();
-    write_dns_servers(guid_from_text(target)?, &servers.join(","))
-}
-
-/// Clears the DNS servers of the device `target` names. Those of a device that is gone count as
-/// cleared.
-///
-/// # Errors
-///
-/// Returns the error when `target` names no device, or the device does not clear them.
-pub fn clear_dns(target: &str) -> io::Result<()> {
-    let guid = guid_from_text(target)?;
-    let mut luid = NET_LUID_LH { Value: 0 };
-    // SAFETY: Both values are live for the call, which reads the first and writes the second.
-    if unsafe { ConvertInterfaceGuidToLuid(&raw const guid, &raw mut luid) } != NO_ERROR {
-        return Ok(());
-    }
-    write_dns_servers(guid, "")
 }
 
 /// Watches the network the device is on: `notify` is called each time a route, an address or the
@@ -455,49 +403,6 @@ fn forward_row(route: &Route) -> io::Result<MIB_IPFORWARD_ROW2> {
     row.NextHop = sockaddr(route.router.unwrap_or(Ipv4Addr::UNSPECIFIED));
     row.Metric = 0;
     Ok(row)
-}
-
-fn write_dns_servers(guid: GUID, servers: &str) -> io::Result<()> {
-    let mut servers = U16CString::from_str(servers).map_err(|_| error(ERROR_INVALID_PARAMETER))?;
-    let settings = DNS_INTERFACE_SETTINGS {
-        Version: DNS_INTERFACE_SETTINGS_VERSION1,
-        Flags: u64::from(DNS_SETTING_NAMESERVER),
-        NameServer: servers.as_mut_ptr(),
-        ..Default::default()
-    };
-    // SAFETY: `settings` and the list it points to are live for the call, which only reads them.
-    check(unsafe { SetInterfaceDnsSettings(guid, &raw const settings) })
-}
-
-/// `{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}`, as Windows writes a GUID.
-fn guid_text(guid: GUID) -> String {
-    let GUID {
-        data1,
-        data2,
-        data3,
-        data4: d,
-    } = guid;
-    format!(
-        "{{{data1:08X}-{data2:04X}-{data3:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}}}",
-        d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]
-    )
-}
-
-fn guid_from_text(text: &str) -> io::Result<GUID> {
-    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, format!("not a GUID: {text}"));
-    let digits: String = text
-        .strip_prefix('{')
-        .and_then(|rest| rest.strip_suffix('}'))
-        .ok_or_else(invalid)?
-        .chars()
-        .filter(|&c| c != '-')
-        .collect();
-    if text.len() != 38 || digits.len() != 32 {
-        return Err(invalid());
-    }
-    u128::from_str_radix(&digits, 16)
-        .map(GUID::from_u128)
-        .map_err(|_| invalid())
 }
 
 /// `address` as the calls take it: no port, and zeros past the address.

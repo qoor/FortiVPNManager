@@ -6,11 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use fvm_common_base::protocol::{LogLevel, SessionId};
+use fvm_common_base::protocol::LogLevel;
 use fvm_system_log::LogManager;
-use fvm_system_protocol::service::{
-    ExceptionRoutesRecord, ServiceClient, ServiceMessage, TunnelSettingsRecord,
-};
+use fvm_system_protocol::service::{ExceptionRoutesRecord, ServiceClient, ServiceMessage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -26,14 +24,11 @@ pub enum OperationStateWork {
     CheckLeftovers,
     /// Write the record of something a feature created.
     Save(OperationRecord),
-    /// Remove the record of tunnel settings that were undone.
-    Forget(TunnelSettingsRecord),
     Stop,
 }
 
 /// What the Helper writes down so that a later Helper can clean up after it.
 pub enum OperationRecord {
-    TunnelSettings(TunnelSettingsRecord),
     ExceptionRoutes(ExceptionRoutesRecord),
 }
 
@@ -99,7 +94,6 @@ impl OperationStateManager {
             match self.next_work() {
                 OperationStateWork::CheckLeftovers => self.check_leftovers(),
                 OperationStateWork::Save(record) => self.save(record),
-                OperationStateWork::Forget(record) => self.forget(&record),
                 OperationStateWork::Stop => break,
             }
         }
@@ -123,10 +117,6 @@ impl OperationStateManager {
         for line in &unreadable {
             LogManager::record_helper(None, LogLevel::Error, line);
         }
-        for record in state.tunnel_settings {
-            self.service
-                .push(ServiceMessage::LeftoverTunnelSettingsFound(record));
-        }
         if let Some(record) = state.exception_routes {
             self.service
                 .push(ServiceMessage::LeftoverExceptionRoutesFound(record));
@@ -134,41 +124,13 @@ impl OperationStateManager {
     }
 
     fn save(&self, record: OperationRecord) {
-        match record {
-            OperationRecord::TunnelSettings(record) => {
-                let session = record.session;
-                let saved = self.change_state(|state| {
-                    state.forget_tunnel_settings(session);
-                    state.tunnel_settings.push(record);
-                });
-                if let Err(error) = saved {
-                    LogManager::record_helper(
-                        Some(session),
-                        LogLevel::Error,
-                        &format!("the record of the tunnel settings cannot be kept: {error}"),
-                    );
-                }
-            }
-            OperationRecord::ExceptionRoutes(record) => {
-                let saved = self.change_state(|state| state.exception_routes = Some(record));
-                if let Err(error) = saved {
-                    LogManager::record_helper(
-                        None,
-                        LogLevel::Error,
-                        &format!("the record of the exception routes cannot be kept: {error}"),
-                    );
-                }
-            }
-        }
-    }
-
-    fn forget(&self, record: &TunnelSettingsRecord) {
-        let forgotten = self.change_state(|state| state.forget_tunnel_settings(record.session));
-        if let Err(error) = forgotten {
+        let OperationRecord::ExceptionRoutes(record) = record;
+        let saved = self.change_state(|state| state.exception_routes = Some(record));
+        if let Err(error) = saved {
             LogManager::record_helper(
-                Some(record.session),
+                None,
                 LogLevel::Error,
-                &format!("the record of the tunnel settings cannot be removed: {error}"),
+                &format!("the record of the exception routes cannot be kept: {error}"),
             );
         }
     }
@@ -184,23 +146,13 @@ impl OperationStateManager {
 /// The records the state file holds.
 #[derive(Default, Serialize)]
 struct State {
-    tunnel_settings: Vec<TunnelSettingsRecord>,
     exception_routes: Option<ExceptionRoutesRecord>,
-}
-
-impl State {
-    fn forget_tunnel_settings(&mut self, session: SessionId) {
-        self.tunnel_settings
-            .retain(|record| record.session.0 != session.0);
-    }
 }
 
 /// The state file as it is read first: every record still as it is written, so that one that
 /// cannot be read does not keep the others from being read.
 #[derive(Deserialize)]
 struct WrittenState {
-    #[serde(default)]
-    tunnel_settings: Vec<Value>,
     exception_routes: Option<Value>,
 }
 
@@ -225,15 +177,6 @@ fn read_state(folder: &Path) -> (State, Vec<String>) {
         return (state, vec![line]);
     };
     let mut unreadable = Vec::new();
-    for record in written.tunnel_settings {
-        match serde_json::from_value(record) {
-            Ok(record) => state.tunnel_settings.push(record),
-            Err(_) => unreadable.push(format!(
-                "a record of tunnel settings in {} cannot be read",
-                file.display()
-            )),
-        }
-    }
     if let Some(record) = written.exception_routes {
         match serde_json::from_value::<ExceptionRoutesRecord>(record) {
             Ok(record) => {

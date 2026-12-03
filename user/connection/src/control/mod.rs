@@ -15,8 +15,6 @@ pub enum ControlWork {
     HelperConnected,
     HelperDisconnected,
     HelperStartFailed(HelperStartFailure),
-    /// The Helper waits for the user's approval in the system settings.
-    HelperApprovalNeeded,
     /// The Helper's answer to a request this controller made.
     HelperReplied(AppResponse),
     /// A request of this kind that this controller made and the Helper did not answer.
@@ -183,8 +181,6 @@ impl VpnConnectionController {
         // accounts are ready, whether the Helper is connected, why the last connection ended
         // and how often connecting has failed.
         //
-        // A Helper that waits for the user's approval counts as not connected, and the wait
-        // says so.
         // Whether the VPN was connected before an installation, kept from the last run, goes
         // into the judgement once and is then cleared.
         // An installation that was given up has that kept value cleared and the judgement made

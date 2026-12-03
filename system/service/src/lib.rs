@@ -239,17 +239,6 @@ impl VpnHelperService {
             ServiceMessage::TunnelSetupDone(outcome) => {
                 features.vpn.push(VpnWork::TunnelSetupDone(outcome));
             }
-            ServiceMessage::TunnelSettingsApplied(record) => {
-                let record = OperationRecord::TunnelSettings(record);
-                features
-                    .operation_state
-                    .push(OperationStateWork::Save(record));
-            }
-            ServiceMessage::TunnelSettingsReverted(record) => {
-                features
-                    .operation_state
-                    .push(OperationStateWork::Forget(record));
-            }
             ServiceMessage::ExceptionRoutesChanged(record) => {
                 let record = OperationRecord::ExceptionRoutes(record);
                 features
@@ -266,11 +255,6 @@ impl VpnHelperService {
             ServiceMessage::ExceptionRouteStateChanged(ExceptionRouteState(change)) => {
                 let change = StateChange::ExceptionRoute(change);
                 features.app_link.push(AppLinkWork::Propagate(change));
-            }
-            ServiceMessage::LeftoverTunnelSettingsFound(record) => {
-                features
-                    .network
-                    .push(NetworkWork::RevertLeftoverTunnelSettings(record));
             }
             ServiceMessage::LeftoverExceptionRoutesFound(record) => {
                 features

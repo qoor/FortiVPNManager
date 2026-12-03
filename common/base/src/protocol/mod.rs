@@ -131,8 +131,6 @@ pub struct SessionSettings {
     /// The gateway's host name or IPv4 address.
     pub host: String,
     pub port: u16,
-    /// The realm the gateway's URL path names; none when the gateway has none.
-    pub realm: Option<String>,
     pub username: String,
     pub password: String,
     /// The gateway certificates to trust: `pin-sha256:` and the base64 of the SHA-256 hash of a
@@ -345,11 +343,10 @@ impl TryFrom<u8> for RefusalReason {
 pub enum RequestValue {
     Host = 1,
     Port = 2,
-    Realm = 3,
-    Username = 4,
-    Password = 5,
-    Certificate = 6,
-    Otp = 7,
+    Username = 3,
+    Password = 4,
+    Certificate = 5,
+    Otp = 6,
 }
 
 impl From<RequestValue> for u8 {
@@ -365,11 +362,10 @@ impl TryFrom<u8> for RequestValue {
         match number {
             1 => Ok(Self::Host),
             2 => Ok(Self::Port),
-            3 => Ok(Self::Realm),
-            4 => Ok(Self::Username),
-            5 => Ok(Self::Password),
-            6 => Ok(Self::Certificate),
-            7 => Ok(Self::Otp),
+            3 => Ok(Self::Username),
+            4 => Ok(Self::Password),
+            5 => Ok(Self::Certificate),
+            6 => Ok(Self::Otp),
             _ => Err(DecodeError),
         }
     }
@@ -1038,14 +1034,16 @@ pub enum TunnelProblem {
     Netmask = 2,
     /// The MTU is outside 68 to 65535.
     Mtu = 3,
-    /// A network that goes through or around the tunnel cannot be read.
+    /// A network that goes through the tunnel cannot be read.
     Network = 4,
     /// The tunnel would take all traffic.
     FullTunnel = 5,
-    /// A DNS server is not an IPv4 address.
-    DnsServer = 6,
     /// The gateway's address is not an IPv4 address.
-    Gateway = 7,
+    Gateway = 6,
+    /// The gateway excluded IPv4 networks from the tunnel.
+    ExcludedNetworks = 7,
+    /// The tunnel would take what goes to the gateway.
+    GatewayInTunnel = 8,
 }
 
 impl From<TunnelProblem> for u8 {
@@ -1064,8 +1062,9 @@ impl TryFrom<u8> for TunnelProblem {
             3 => Ok(Self::Mtu),
             4 => Ok(Self::Network),
             5 => Ok(Self::FullTunnel),
-            6 => Ok(Self::DnsServer),
-            7 => Ok(Self::Gateway),
+            6 => Ok(Self::Gateway),
+            7 => Ok(Self::ExcludedNetworks),
+            8 => Ok(Self::GatewayInTunnel),
             _ => Err(DecodeError),
         }
     }
@@ -1076,15 +1075,10 @@ impl TryFrom<u8> for TunnelProblem {
 #[serde(try_from = "u8", into = "u8")]
 #[repr(u8)]
 pub enum TunnelSetupStep {
-    /// Reading the network the device is on.
-    Network = 1,
     /// Giving the tunnel device its address and MTU.
-    Device = 2,
-    /// Adding the routes that go around the tunnel.
-    ExceptionRoutes = 3,
+    Device = 1,
     /// Adding the routes that go through the tunnel.
-    TunnelRoutes = 4,
-    Dns = 5,
+    TunnelRoutes = 2,
 }
 
 impl From<TunnelSetupStep> for u8 {
@@ -1098,11 +1092,8 @@ impl TryFrom<u8> for TunnelSetupStep {
 
     fn try_from(number: u8) -> Result<Self, DecodeError> {
         match number {
-            1 => Ok(Self::Network),
-            2 => Ok(Self::Device),
-            3 => Ok(Self::ExceptionRoutes),
-            4 => Ok(Self::TunnelRoutes),
-            5 => Ok(Self::Dns),
+            1 => Ok(Self::Device),
+            2 => Ok(Self::TunnelRoutes),
             _ => Err(DecodeError),
         }
     }
@@ -1149,15 +1140,6 @@ impl Ipv4Network {
             address,
             prefix_length,
         })
-    }
-
-    /// The network of the one host `address`.
-    #[must_use]
-    pub fn host(address: Ipv4Addr) -> Self {
-        Self {
-            address,
-            prefix_length: 32,
-        }
     }
 
     /// The network of `prefix_length` bits that holds `address`, with the bits after the prefix

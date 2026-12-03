@@ -20,9 +20,8 @@ pub struct InvalidValue {
 }
 
 /// Checks the values a session is opened with: the gateway's host name or IPv4 address, a port
-/// other than 0, a realm of URL path characters, a username and a password that are not empty and
-/// hold no control character, and gateway certificates written as `pin-sha256:` and the base64 of
-/// a SHA-256 hash.
+/// other than 0, a username and a password that are not empty and hold no control character, and
+/// gateway certificates written as `pin-sha256:` and the base64 of a SHA-256 hash.
 ///
 /// # Errors
 ///
@@ -38,9 +37,6 @@ pub fn check_session_settings(settings: &SessionSettings) -> Result<(), InvalidV
     }
     if settings.port == 0 {
         return Err(invalid(RequestValue::Port, "is 0"));
-    }
-    if let Some(problem) = settings.realm.as_deref().and_then(realm_problem) {
-        return Err(invalid(RequestValue::Realm, problem));
     }
     if let Some(problem) = text_problem(&settings.username) {
         return Err(invalid(RequestValue::Username, problem));
@@ -114,20 +110,6 @@ fn is_host_name(host: &str) -> bool {
         && last[1].eq_ignore_ascii_case(&b'x')
         && last[2..].iter().all(u8::is_ascii_hexdigit);
     !decimal && !hex
-}
-
-/// The characters a URL path holds as they are (RFC 3986 unreserved).
-fn realm_problem(realm: &str) -> Option<&'static str> {
-    if realm.is_empty() {
-        Some("is empty")
-    } else if !realm
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~'))
-    {
-        Some("holds a character other than letters, digits and - . _ ~")
-    } else {
-        None
-    }
 }
 
 fn text_problem(text: &str) -> Option<&'static str> {

@@ -51,12 +51,7 @@ fn connect(link: &Link<'_>, commands: &Commands) -> i32 {
         Err(code) => return code,
     };
     let settings = link.settings;
-    let url = format!(
-        "https://{}:{}/{}",
-        settings.host,
-        settings.port,
-        settings.realm.as_deref().unwrap_or_default()
-    );
+    let url = format!("https://{}:{}/", settings.host, settings.port);
     let code = session.parse_url(&url);
     if code != 0 {
         return code;
@@ -189,10 +184,7 @@ impl Handler for Link<'_> {
                 return;
             }
         };
-        let (setup, left_out) = tunnel::setup(self.session, device, settings);
-        for line in &left_out {
-            self.helper_line(LogLevel::Info, line);
-        }
+        let setup = tunnel::setup(self.session, device, settings);
         self.report(SessionEvent::TunnelSettingsReady(
             setup.map_err(TunnelFailure::Settings),
         ));

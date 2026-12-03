@@ -8,7 +8,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fvm_common_base::log::{self, Entry, LogFolder};
 use fvm_common_base::protocol::{LogLevel, LogLine, LogSource, SessionId};
-use jiff::Timestamp;
 
 use self::destination::Destination;
 
@@ -51,14 +50,14 @@ impl LogManager {
     }
 
     /// Records a line the Helper sent on the log channel, with the time and the session it came
-    /// with. A line whose time is beyond the calendar is dropped, and an error line about its
-    /// session is recorded in its place.
+    /// with.
     ///
     /// # Panics
     ///
-    /// Panics if the logs were not made ready, or a thread panicked while it recorded.
+    /// Panics if the logs were not made ready, a thread panicked while it recorded, or the line's
+    /// time is beyond the calendar, which the time of a line read from a Helper message is not.
     pub fn record_helper(line: LogLine) {
-        ready(&mut recorder()).helper(now(), line);
+        ready(&mut recorder()).record(line);
     }
 
     /// Records a line the app writes about a session.
@@ -113,14 +112,6 @@ fn now() -> u64 {
     u64::try_from(since_1970.as_millis()).expect("the time fits in milliseconds")
 }
 
-/// Whether `time`, in milliseconds since the start of 1970, is within the calendar.
-fn in_calendar(time: u64) -> bool {
-    i64::try_from(time)
-        .ok()
-        .and_then(|time| Timestamp::from_millisecond(time).ok())
-        .is_some()
-}
-
 struct Recorder {
     folder: LogFolder,
     subscriber: Option<Sender<LogLine>>,
@@ -131,18 +122,6 @@ impl Recorder {
         Self {
             folder: LogFolder::private(root),
             subscriber: None,
-        }
-    }
-
-    fn helper(&mut self, now: u64, line: LogLine) {
-        if in_calendar(line.time) {
-            self.record(line);
-        } else {
-            let text = format!(
-                "Dropped a Helper log line whose time is out of range: {}",
-                line.time
-            );
-            self.app(now, line.session, LogLevel::Error, &text);
         }
     }
 

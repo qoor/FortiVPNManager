@@ -15,7 +15,6 @@ pub enum HelperLinkWork {
 
 /// What the channel reader saw on the OS connection.
 pub enum ChannelEvent {
-    Connected,
     MessageArrived(ChannelMessage),
     Disconnected,
 }
@@ -37,24 +36,21 @@ impl HelperLinkManager {
         todo!("put the work into the work queue");
     }
 
-    /// Takes the manager's work one at a time, and tries starting the Helper again when its time
-    /// comes, until it is told to stop.
+    /// Takes the manager's work one at a time until it is told to stop.
     pub fn run(&self) {
         loop {
             match self.next_work() {
-                Some(HelperLinkWork::StartAndConnect) | None => self.start_and_connect(),
-                Some(HelperLinkWork::Send(request)) => self.send(&request),
-                Some(HelperLinkWork::Channel(event)) => self.handle(&event),
-                Some(HelperLinkWork::Stop) => break,
+                HelperLinkWork::StartAndConnect => self.start_and_connect(),
+                HelperLinkWork::Send(request) => self.send(&request),
+                HelperLinkWork::Channel(event) => self.handle(&event),
+                HelperLinkWork::Stop => break,
             }
         }
         self.stop();
     }
 
-    fn next_work(&self) -> Option<HelperLinkWork> {
-        todo!("wait for the next work, or for the next time to try starting the Helper again");
-        // There is such a time only while the Helper waits for the user's approval.
-        // When that time comes before any work does, there is no work to give.
+    fn next_work(&self) -> HelperLinkWork {
+        todo!("wait for the next work");
     }
 
     fn start_and_connect(&self) {
@@ -63,11 +59,10 @@ impl HelperLinkManager {
         // 2. Open the connection to the Helper and start the thread that reads what it sends.
         // 3. Negotiate with the Helper: send the range of protocol versions the app can speak. The
         //    connection is up when the Helper's answer can be read and its version is in that
-        //    range; otherwise the connection is closed and the step has failed.
+        //    range, and that it is up is reported to the main service; otherwise the connection
+        //    is closed and the step has failed.
         //
         // A step that fails is reported with its name and the reason.
-        // A Helper that waits for the user's approval is reported as waiting for it, and
-        // starting is tried again when its time comes.
     }
 
     fn send(&self, _request: &AppRequest) {
@@ -79,9 +74,6 @@ impl HelperLinkManager {
 
     fn handle(&self, _event: &ChannelEvent) {
         todo!("handle what the channel reader saw");
-        // The connection is up:
-        // - It is reported to the main service.
-        //
         // A message arrived, sorted by its channel:
         // - An answer is matched to its request by the sequence number and reported.
         // - A state change is reported to the main service, as a change of the VPN connection

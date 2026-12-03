@@ -28,7 +28,6 @@ final class SettingsUI {
     // The connection: which of connect, disconnect and reconnect now can be used.
     // The settings: the values of every pane, a problem in the settings file, and the result
     // of loading the settings of an existing VPN client.
-    // The Helper: that it waits for the user's approval, and where to give it.
     // The accounts: whether they are ready and what is missing, and the result of a test.
     // The exception routes: the problem of each row.
     // Updates: the version, the progress and a failure.

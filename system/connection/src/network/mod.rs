@@ -14,12 +14,12 @@ use fvm_common_base::protocol::{
     Ipv4Network, LogLevel, SessionId, TunnelRoute, TunnelSetupStep,
 };
 use fvm_common_base::validation::check_exception_rules;
-use fvm_common_os_api::network::{self, Added, Dns, PrimaryNetwork, Route, Watch};
+use fvm_common_os_api::network::{self, Added, PrimaryNetwork, Route, Watch};
 use fvm_system_log::LogManager;
 use fvm_system_protocol::service::{
     ExceptionRoute, ExceptionRouteState, ExceptionRoutesRecord, Requester, ServiceClient,
-    ServiceMessage, SessionEnd, TunnelRouteState, TunnelSettingsRecord, TunnelSetup,
-    TunnelSetupFailure, TunnelSetupOutcome,
+    ServiceMessage, SessionEnd, TunnelRouteState, TunnelSetup, TunnelSetupFailure,
+    TunnelSetupOutcome,
 };
 
 use self::exception::Rules;
@@ -36,8 +36,6 @@ pub enum NetworkWork {
     ReadExceptionRules(Requester, ExceptionRulesReadRequest),
     /// Remove the exception routes of the user whose app is quitting.
     ClearExceptionRoutes(Requester),
-    /// Undo tunnel settings an earlier Helper left.
-    RevertLeftoverTunnelSettings(TunnelSettingsRecord),
     /// Remove exception routes an earlier Helper left.
     RemoveLeftoverExceptionRoutes(ExceptionRoutesRecord),
     /// Something the network watcher saw.
@@ -92,11 +90,6 @@ struct Tunnel {
     left_out: Vec<Ipv4Network>,
     /// The networks among `routes` taken from the tunnel before, while the settings are applied.
     taken: Vec<Ipv4Network>,
-    /// The networks that go around this tunnel.
-    around: Vec<Ipv4Network>,
-    /// Where the DNS settings of this tunnel are written, and what they are, while they are in
-    /// place.
-    dns: Option<(String, Dns)>,
     /// The gateway the system's traffic went by when the settings were applied.
     gateway: Option<Gateway>,
     /// The route state as last reported.
@@ -185,9 +178,6 @@ impl NetworkManager {
                 NetworkWork::ClearExceptionRoutes(requester) => {
                     self.clear_exception_routes(&requester);
                 }
-                NetworkWork::RevertLeftoverTunnelSettings(record) => {
-                    self.revert_leftover_tunnel_settings(record);
-                }
                 NetworkWork::RemoveLeftoverExceptionRoutes(record) => {
                     self.remove_leftover_exception_routes(record);
                 }
@@ -239,27 +229,10 @@ impl NetworkManager {
         state: &mut State,
         setup: &TunnelSetup,
     ) -> Result<(), TunnelSetupFailure> {
-        state.network = network::primary_network().map_err(failure(TunnelSetupStep::Network))?;
-        let around = tunnel::around(setup);
-        if state.network.is_none() && !around.is_empty() {
-            return Err(TunnelSetupFailure {
-                step: TunnelSetupStep::Network,
-                error: "the device is on no network".to_owned(),
-            });
+        match network::primary_network() {
+            Ok(network) => state.network = network,
+            Err(error) => log(Some(setup.session), LogLevel::Error, &cannot_read(&error)),
         }
-        let dns = match tunnel::dns(setup) {
-            Some(dns) => Some((
-                network::dns_target(&setup.device).map_err(failure(TunnelSetupStep::Dns))?,
-                dns,
-            )),
-            None => None,
-        };
-        self.service.push(ServiceMessage::TunnelSettingsApplied(
-            TunnelSettingsRecord {
-                session: setup.session,
-                dns: dns.as_ref().map(|(target, _)| target.clone()),
-            },
-        ));
         let gateway = state.network.as_ref().map(gateway);
         state.tunnels.push(Tunnel {
             session: setup.session,
@@ -267,12 +240,10 @@ impl NetworkManager {
             routes: Vec::new(),
             left_out: Vec::new(),
             taken: Vec::new(),
-            around: around.clone(),
-            dns: None,
             gateway,
             route: TunnelRoute::Kept,
         });
-        let applied = self.apply_steps(state, setup, &around, dns);
+        let applied = self.apply_steps(state, setup);
         if applied.is_err() {
             self.roll_back(state, setup.session);
         }
@@ -283,54 +254,14 @@ impl NetworkManager {
         &self,
         state: &mut State,
         setup: &TunnelSetup,
-        around: &[Ipv4Network],
-        dns: Option<(String, Dns)>,
     ) -> Result<(), TunnelSetupFailure> {
         network::set_tunnel_address(&setup.device, setup.address, setup.mtu)
             .map_err(failure(TunnelSetupStep::Device))?;
         state.failed.clear();
-        let failed = self.update_routes(state);
-        if let Some(failed) = failed.iter().find(|failed| around.contains(failed)) {
-            return Err(TunnelSetupFailure {
-                step: TunnelSetupStep::ExceptionRoutes,
-                error: format!("the route to {failed} cannot be added"),
-            });
-        }
+        self.update_routes(state);
         take_routes(state, setup).map_err(failure(TunnelSetupStep::TunnelRoutes))?;
-        if let Some((target, dns)) = dns {
-            if let Err(error) = network::set_dns(&target, &dns) {
-                restore_dns(state, &target);
-                return Err(failure(TunnelSetupStep::Dns)(error));
-            }
-            self.take_dns(state, target, dns);
-        }
         drop_routes_left_behind(state);
         Ok(())
-    }
-
-    /// Gives the newest tunnel the DNS settings written under `target`; a tunnel whose settings
-    /// were written there no longer has them.
-    fn take_dns(&self, state: &mut State, target: String, dns: Dns) {
-        let (newest, others) = state
-            .tunnels
-            .split_last_mut()
-            .expect("the tunnel being set up is held");
-        for tunnel in others {
-            if tunnel
-                .dns
-                .as_ref()
-                .is_some_and(|(written, _)| *written == target)
-            {
-                tunnel.dns = None;
-                self.service.push(ServiceMessage::TunnelSettingsApplied(
-                    TunnelSettingsRecord {
-                        session: tunnel.session,
-                        dns: None,
-                    },
-                ));
-            }
-        }
-        newest.dns = Some((target, dns));
     }
 
     /// Undoes what the tunnel settings of `session` left while they were applied: the routes it
@@ -369,9 +300,6 @@ impl NetworkManager {
             }
         }
         self.update_routes(state);
-        self.service.push(ServiceMessage::TunnelSettingsReverted(
-            TunnelSettingsRecord { session, dns: None },
-        ));
     }
 
     fn revert_tunnel(&self, end: &SessionEnd) {
@@ -399,31 +327,12 @@ impl NetworkManager {
                 }
             }
         }
-        let mut undone = true;
-        if let Some((target, _)) = &tunnel.dns
-            && let Err(error) = network::clear_dns(target)
-        {
-            log(
-                Some(session),
-                LogLevel::Error,
-                &format!("the DNS settings of the tunnel cannot be removed: {error}"),
-            );
-            undone = false;
-        }
         self.update_routes(state);
-        if undone {
-            log(
-                Some(session),
-                LogLevel::Info,
-                "the tunnel settings are undone",
-            );
-            self.service.push(ServiceMessage::TunnelSettingsReverted(
-                TunnelSettingsRecord {
-                    session,
-                    dns: tunnel.dns.map(|(target, _)| target),
-                },
-            ));
-        }
+        log(
+            Some(session),
+            LogLevel::Info,
+            "the tunnel settings are undone",
+        );
     }
 
     fn write_exception_rules(&self, requester: Requester, request: &ExceptionRulesWriteRequest) {
@@ -468,26 +377,6 @@ impl NetworkManager {
         let mut state = self.state();
         state.rules.remove(&requester.user);
         self.update_routes(&mut state);
-    }
-
-    fn revert_leftover_tunnel_settings(&self, record: TunnelSettingsRecord) {
-        if let Some(target) = &record.dns
-            && let Err(error) = network::clear_dns(target)
-        {
-            log(
-                Some(record.session),
-                LogLevel::Error,
-                &format!("the DNS settings an earlier Helper left cannot be removed: {error}"),
-            );
-            return;
-        }
-        log(
-            Some(record.session),
-            LogLevel::Info,
-            "the tunnel settings an earlier Helper left are undone",
-        );
-        self.service
-            .push(ServiceMessage::TunnelSettingsReverted(record));
     }
 
     /// Takes the routes an earlier Helper left as this one's, which no tunnel or rule asks for
@@ -566,18 +455,12 @@ impl NetworkManager {
         self.update_routes(&mut state);
     }
 
-    /// Brings the exception routes in line with what the tunnels and the rules ask for on the
-    /// network the device is on, and the tunnels' routes in line with what goes around them.
+    /// Brings the exception routes in line with what the rules ask for on the network the device is
+    /// on while a tunnel is up, and the tunnels' routes in line with what goes around them.
     /// Reports the exception routes before and after they change, and their state when it
-    /// changed. Returns the destinations of the wanted routes that could not be added.
-    fn update_routes(&self, state: &mut State) -> Vec<Ipv4Network> {
-        let around: Vec<Ipv4Network> = state
-            .tunnels
-            .iter()
-            .flat_map(|tunnel| tunnel.around.iter().copied())
-            .collect();
+    /// changed.
+    fn update_routes(&self, state: &mut State) {
         let wanted = exception::wanted(
-            &around,
             !state.tunnels.is_empty(),
             &state.rules,
             state.network.as_ref(),
@@ -638,7 +521,6 @@ impl NetworkManager {
                     ExceptionRouteState(now),
                 ));
         }
-        state.failed.iter().map(|route| route.destination).collect()
     }
 
     fn report_routes(&self, routes: Vec<ExceptionRoute>) {
@@ -779,27 +661,6 @@ fn bring_back_tunnel_routes(state: &mut State) {
     }
 }
 
-/// Puts back the DNS settings under `target` as they were before the newest tunnel's were tried:
-/// those of the tunnel that had them, or none.
-fn restore_dns(state: &State, target: &str) {
-    let before = state
-        .tunnels
-        .iter()
-        .filter_map(|tunnel| tunnel.dns.as_ref())
-        .find(|(written, _)| written == target);
-    let restored = match before {
-        Some((_, dns)) => network::set_dns(target, dns),
-        None => network::clear_dns(target),
-    };
-    if let Err(error) = restored {
-        log(
-            None,
-            LogLevel::Error,
-            &format!("the DNS settings cannot be put back: {error}"),
-        );
-    }
-}
-
 fn position(state: &State, session: SessionId) -> Option<usize> {
     state
         .tunnels
@@ -817,9 +678,6 @@ fn gateway(network: &PrimaryNetwork) -> Gateway {
 /// The state of the exception routes: the network the device is on, and the targets of the rules
 /// there whose routes could not be added.
 fn route_state(state: &State) -> ExceptionRouteStateChange {
-    let targets = state.network.as_ref().map_or_else(Vec::new, |network| {
-        exception::targets(&state.rules, network.address)
-    });
     ExceptionRouteStateChange {
         network: state.network.as_ref().map(|network| DeviceNetwork {
             name: network.name.clone(),
@@ -827,12 +685,7 @@ fn route_state(state: &State) -> ExceptionRouteStateChange {
             network: exception::own_network(network),
             router: network.router,
         }),
-        failed: state
-            .failed
-            .iter()
-            .map(|route| route.destination)
-            .filter(|destination| targets.contains(destination))
-            .collect(),
+        failed: state.failed.iter().map(|route| route.destination).collect(),
     }
 }
 
@@ -863,11 +716,8 @@ fn failure(step: TunnelSetupStep) -> impl Fn(io::Error) -> TunnelSetupFailure {
 
 fn step_name(step: TunnelSetupStep) -> &'static str {
     match step {
-        TunnelSetupStep::Network => "reading the network",
         TunnelSetupStep::Device => "the tunnel device",
-        TunnelSetupStep::ExceptionRoutes => "the exception routes",
         TunnelSetupStep::TunnelRoutes => "the tunnel routes",
-        TunnelSetupStep::Dns => "the DNS settings",
     }
 }
 

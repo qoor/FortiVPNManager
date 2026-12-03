@@ -16,7 +16,6 @@ fn settings() -> SessionSettings {
     SessionSettings {
         host: "vpn.example.com".to_owned(),
         port: 443,
-        realm: None,
         username: "alice".to_owned(),
         password: "password".to_owned(),
         certificates: vec![PIN.to_owned()],
@@ -363,7 +362,7 @@ fn a_session_whose_tunnel_settings_were_applied_is_connected() {
         setup_done(
             &[asked(43, None)],
             &setups,
-            &outcome(43, Some(TunnelSetupStep::Dns))
+            &outcome(43, Some(TunnelSetupStep::TunnelRoutes))
         ),
         SetupDone::Failed
     );
