@@ -223,8 +223,8 @@ impl VpnConnectionManager {
 
     fn take(&self, work: VpnWork) -> Flow {
         match work {
-            VpnWork::Connect(requester, request) => return self.connect(requester, request),
-            VpnWork::Refresh(requester, request) => return self.refresh(requester, request),
+            VpnWork::Connect(requester, request) => self.connect(requester, request),
+            VpnWork::Refresh(requester, request) => self.refresh(requester, request),
             VpnWork::Disconnect(requester, request) => self.disconnect(requester, &request),
             VpnWork::DisconnectUser(requester) => self.disconnect_user(requester),
             VpnWork::CancelConnecting(app) => self.cancel_connecting(app),
@@ -237,9 +237,8 @@ impl VpnConnectionManager {
         Flow::Continue
     }
 
-    /// Opens a new session and follows it until it is connected or has ended. Meanwhile other work
-    /// is taken as always, and a new connect or refresh request is refused, as a session is active.
-    fn connect(&self, requester: Requester, request: ConnectRequest) -> Flow {
+    /// Opens a new session.
+    fn connect(&self, requester: Requester, request: ConnectRequest) {
         let now = SystemTime::now();
         let mut state = self.state();
         if let Err(refused) = rules::connect(&state.sessions, &request.settings) {
@@ -250,7 +249,7 @@ impl VpnConnectionManager {
                 refusal: Some(refused.answer),
             };
             self.reply(requester, AppResponse::Connect(response));
-            return Flow::Continue;
+            return;
         }
         let session = self.open(&mut state, &requester, None, request.settings, now);
         drop(state);
@@ -259,12 +258,11 @@ impl VpnConnectionManager {
             refusal: None,
         };
         self.reply(requester, AppResponse::Connect(response));
-        self.follow(session)
     }
 
-    /// Opens a new session in place of one that is up, and follows it as a connection. The old
-    /// session is asked to stop once the new one's tunnel settings were applied.
-    fn refresh(&self, requester: Requester, request: RefreshRequest) -> Flow {
+    /// Opens a new session in place of one that is up. The old session is asked to stop once the
+    /// new one's tunnel settings were applied.
+    fn refresh(&self, requester: Requester, request: RefreshRequest) {
         let now = SystemTime::now();
         let mut state = self.state();
         let taken = rules::refresh(
@@ -281,7 +279,7 @@ impl VpnConnectionManager {
                 refusal: Some(refused.answer),
             };
             self.reply(requester, AppResponse::Refresh(response));
-            return Flow::Continue;
+            return;
         }
         let session = self.open(
             &mut state,
@@ -296,17 +294,6 @@ impl VpnConnectionManager {
             refusal: None,
         };
         self.reply(requester, AppResponse::Refresh(response));
-        self.follow(session)
-    }
-
-    /// Takes work until `session` is connected or has ended.
-    fn follow(&self, session: SessionId) -> Flow {
-        while rules::connecting(&self.state().sessions, session) {
-            if self.take(self.next_work()) == Flow::Stop {
-                return Flow::Stop;
-            }
-        }
-        Flow::Continue
     }
 
     /// Starts a session on a thread of its own and holds it.
@@ -461,7 +448,7 @@ impl VpnConnectionManager {
             }
             SetupDone::Failed => {
                 let session = held(&mut state, outcome.session);
-                session.facts.setup_failure = outcome.failure.as_ref().map(|failure| failure.step);
+                session.facts.setup_failure = outcome.failure;
                 request_stop(&mut state, outcome.session, EndedBy::Helper, stopped_at);
             }
         }
@@ -684,7 +671,6 @@ fn refuse(request: &str, refused: &Refused) {
 fn problem_text(problem: TunnelProblem) -> &'static str {
     match problem {
         TunnelProblem::Address => "the tunnel address",
-        TunnelProblem::Netmask => "the netmask",
         TunnelProblem::Mtu => "the MTU",
         TunnelProblem::Network => "a network of the tunnel",
         TunnelProblem::FullTunnel => "the tunnel takes all traffic",

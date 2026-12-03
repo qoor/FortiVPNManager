@@ -1,7 +1,7 @@
 mod check;
 mod installer;
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -31,8 +31,6 @@ const PUBLIC_KEY: [u8; 32] = [
 const PREPARED: &str = "prepared";
 /// What the installer's name ends with while it is copied and checked.
 const DRAFT_SUFFIX: &str = ".tmp";
-const STARTED_SUFFIX: &str = ".started";
-const RESULT_SUFFIX: &str = ".result";
 
 /// One piece of work for the update manager.
 pub enum UpdateWork {
@@ -217,15 +215,8 @@ impl UpdateManager {
             Ok(Held::Outdated(version)) => return Err(not_newer(version)),
             Err(error) => return Err(helper_failed("the prepared update cannot be read", &error)),
         };
-        let started = self
-            .updates
-            .record_start(install)
-            .map_err(|error| helper_failed("the start cannot be recorded", &error))?;
         let installation = Self::start_installer(&installer, &self.updates.records, install)
-            .map_err(|error| {
-                let _ = fs::remove_file(&started);
-                helper_failed("the installer program cannot be started", &error)
-            })?;
+            .map_err(|error| helper_failed("the installer program cannot be started", &error))?;
         log(
             LogLevel::Info,
             &format!("the installation {install} of the update {version} started"),
@@ -387,29 +378,6 @@ impl Updates {
                 Ok(Held::Outdated(version))
             }
         }
-    }
-
-    /// Deletes the records of earlier installations, then records that the installation numbered
-    /// `install` starts. Answers the record.
-    fn record_start(&self, install: u64) -> io::Result<PathBuf> {
-        for entry in fs::read_dir(&self.records)? {
-            let path = entry?.path();
-            let earlier = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| {
-                    name.ends_with(STARTED_SUFFIX) || name.ends_with(RESULT_SUFFIX)
-                });
-            if earlier {
-                fs::remove_file(&path)?;
-            }
-        }
-        let started = self.records.join(format!("{install}{STARTED_SUFFIX}"));
-        OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&started)?;
-        Ok(started)
     }
 }
 

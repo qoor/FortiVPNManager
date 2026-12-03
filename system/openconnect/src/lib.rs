@@ -101,7 +101,6 @@ pub trait Handler: Sync {
 #[derive(Default)]
 pub struct IpInfo {
     pub address: Option<String>,
-    pub netmask: Option<String>,
     pub mtu: i32,
     /// The networks that go through the tunnel.
     pub split_includes: Vec<String>,
@@ -492,7 +491,6 @@ unsafe fn ip_info(vpninfo: *mut OpenConnectInfo) -> IpInfo {
         let info = &*info;
         IpInfo {
             address: text(info.addr),
-            netmask: text(info.netmask),
             mtu: info.mtu,
             split_includes: routes(info.split_includes),
             split_excludes: routes(info.split_excludes),

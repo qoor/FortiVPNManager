@@ -22,7 +22,7 @@ fn a_first_message_that_is_no_such_request_gets_no_answer() {
         br#"{"min":3,"max":1}"#,
         br#"{"min":1}"#,
         b"[1,1]",
-        br#"{"channel":1,"sequence":1,"kind":1,"body":{}}"#,
+        br#"{"channel":1,"kind":1,"body":{}}"#,
         b"not json",
         b"",
     ] {

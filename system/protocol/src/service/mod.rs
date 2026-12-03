@@ -64,8 +64,6 @@ pub struct Requester {
     pub app: AppId,
     /// The user the app runs as, as the OS names it on the connection.
     pub user: u32,
-    /// The sequence number the app gave the request.
-    pub sequence: u64,
 }
 
 /// The stage a connection reached.
@@ -101,8 +99,6 @@ pub struct TunnelSetup {
     pub device: String,
     /// The device's address in the tunnel.
     pub address: Ipv4Addr,
-    /// How many bits of `address` name the tunnel's own network.
-    pub prefix_length: u8,
     pub mtu: u32,
     /// The networks that go through the tunnel.
     pub routes: Vec<Ipv4Network>,
@@ -112,13 +108,7 @@ pub struct TunnelSetup {
 pub struct TunnelSetupOutcome {
     pub session: SessionId,
     /// None when the settings were applied.
-    pub failure: Option<TunnelSetupFailure>,
-}
-
-/// The step of applying tunnel settings that failed, with why.
-pub struct TunnelSetupFailure {
-    pub step: TunnelSetupStep,
-    pub error: String,
+    pub failure: Option<TunnelSetupStep>,
 }
 
 /// The exception routes the Helper has put in the system: the ones the users' exception rules ask

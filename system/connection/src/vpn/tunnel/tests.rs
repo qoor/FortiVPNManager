@@ -35,7 +35,6 @@ fn a_split_tunnel_is_taken_as_the_gateway_gave_it() {
     assert_eq!(setup.session, SessionId(42));
     assert_eq!(setup.device, "utun5");
     assert_eq!(setup.address, Ipv4Addr::new(10, 212, 134, 200));
-    assert_eq!(setup.prefix_length, 32);
     assert_eq!(setup.mtu, 1354);
     assert_eq!(
         setup.routes,
@@ -65,19 +64,9 @@ fn a_network_is_read_with_a_netmask_a_length_or_neither() {
 }
 
 #[test]
-fn the_tunnel_address_takes_the_length_of_its_netmask() {
-    let mut settings = split();
-    settings.netmask = Some("255.255.255.0".to_owned());
-    assert_eq!(converted(&settings).prefix_length, 24);
-    settings.netmask = Some(String::new());
-    assert_eq!(converted(&settings).prefix_length, 32);
-}
-
-#[test]
 fn a_tunnel_that_takes_all_traffic_cannot_be_used() {
     let mut settings = split();
     settings.split_includes.clear();
-    settings.netmask = Some("0.0.0.0".to_owned());
     assert_eq!(problem(&settings), Some(TunnelProblem::FullTunnel));
     let mut settings = split();
     settings.split_includes.push("0.0.0.0/0.0.0.0".to_owned());
@@ -124,10 +113,6 @@ fn a_value_that_cannot_be_read_names_the_problem() {
     assert_eq!(
         problem_after(|settings| settings.address = Some("10.212.134".to_owned())),
         address
-    );
-    assert_eq!(
-        problem_after(|settings| settings.netmask = Some("255.0.255.0".to_owned())),
-        Some(TunnelProblem::Netmask)
     );
     for network in ["10.50.0.0/40", "10.50.0", "10.50.0.0/255.0.255.0"] {
         let network = network.to_owned();

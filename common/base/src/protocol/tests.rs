@@ -272,7 +272,6 @@ fn the_values_of_a_session_end_have_their_fixed_numbers() {
     assert!(Credential::try_from(3).is_err());
     let problems = [
         TunnelProblem::Address,
-        TunnelProblem::Netmask,
         TunnelProblem::Mtu,
         TunnelProblem::Network,
         TunnelProblem::FullTunnel,
@@ -285,7 +284,7 @@ fn the_values_of_a_session_end_have_their_fixed_numbers() {
         assert_eq!(TunnelProblem::try_from(number).unwrap(), problem);
     }
     assert!(TunnelProblem::try_from(0).is_err());
-    assert!(TunnelProblem::try_from(9).is_err());
+    assert!(TunnelProblem::try_from(8).is_err());
     let steps = [TunnelSetupStep::Device, TunnelSetupStep::TunnelRoutes];
     for (step, number) in steps.into_iter().zip(1..) {
         assert_eq!(u8::from(step), number);
@@ -316,7 +315,6 @@ fn end_facts() -> SessionEndFacts {
         device_failed: false,
         tunnel_problem: Some(TunnelProblem::FullTunnel),
         setup_failure: Some(TunnelSetupStep::TunnelRoutes),
-        detached: false,
         code: Some(-32),
     }
 }
@@ -324,7 +322,7 @@ fn end_facts() -> SessionEndFacts {
 #[test]
 fn each_kind_of_vpn_state_change_has_its_fixed_form() {
     let tunnel = r#"{"outcome":1,"tunnel":{"address":"10.212.134.200","since":1795943405161}}"#;
-    let end = r#"{"stage":4,"ended_by":3,"asked_again":2,"rejected_certificate":"pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A=","device_failed":false,"tunnel_problem":5,"setup_failure":2,"detached":false,"code":-32}"#;
+    let end = r#"{"stage":4,"ended_by":3,"asked_again":2,"rejected_certificate":"pin-sha256:VU1WXtWqa2dQMFah3Sd01wcu+T+caKs4wthkccwXx3A=","device_failed":false,"tunnel_problem":4,"setup_failure":2,"code":-32}"#;
     for (change, form) in [
         (
             VpnChange::Progressed(SessionStage::GatewayConnected),

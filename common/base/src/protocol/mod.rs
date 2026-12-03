@@ -957,9 +957,6 @@ pub struct SessionEndFacts {
     pub tunnel_problem: Option<TunnelProblem>,
     /// The step of applying the tunnel settings that failed.
     pub setup_failure: Option<TunnelSetupStep>,
-    /// Whether the session was left running because it did not end in time after it was asked
-    /// to stop.
-    pub detached: bool,
     /// The code `OpenConnect` ended the session with; none for a session left running.
     pub code: Option<i32>,
 }
@@ -1030,20 +1027,18 @@ impl TryFrom<u8> for Credential {
 pub enum TunnelProblem {
     /// The device's address is missing or is not an IPv4 address.
     Address = 1,
-    /// The netmask is not one.
-    Netmask = 2,
     /// The MTU is outside 68 to 65535.
-    Mtu = 3,
+    Mtu = 2,
     /// A network that goes through the tunnel cannot be read.
-    Network = 4,
+    Network = 3,
     /// The tunnel would take all traffic.
-    FullTunnel = 5,
+    FullTunnel = 4,
     /// The gateway's address is not an IPv4 address.
-    Gateway = 6,
+    Gateway = 5,
     /// The gateway excluded IPv4 networks from the tunnel.
-    ExcludedNetworks = 7,
+    ExcludedNetworks = 6,
     /// The tunnel would take what goes to the gateway.
-    GatewayInTunnel = 8,
+    GatewayInTunnel = 7,
 }
 
 impl From<TunnelProblem> for u8 {
@@ -1058,13 +1053,12 @@ impl TryFrom<u8> for TunnelProblem {
     fn try_from(number: u8) -> Result<Self, DecodeError> {
         match number {
             1 => Ok(Self::Address),
-            2 => Ok(Self::Netmask),
-            3 => Ok(Self::Mtu),
-            4 => Ok(Self::Network),
-            5 => Ok(Self::FullTunnel),
-            6 => Ok(Self::Gateway),
-            7 => Ok(Self::ExcludedNetworks),
-            8 => Ok(Self::GatewayInTunnel),
+            2 => Ok(Self::Mtu),
+            3 => Ok(Self::Network),
+            4 => Ok(Self::FullTunnel),
+            5 => Ok(Self::Gateway),
+            6 => Ok(Self::ExcludedNetworks),
+            7 => Ok(Self::GatewayInTunnel),
             _ => Err(DecodeError),
         }
     }

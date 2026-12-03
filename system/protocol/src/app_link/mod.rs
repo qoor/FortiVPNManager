@@ -142,7 +142,7 @@ impl AppLinkManager {
     }
 
     fn respond(&self, requester: &Requester, response: &AppResponse) {
-        let answer = HelperMessage::encode_response(requester.sequence, response);
+        let answer = HelperMessage::encode_response(response);
         if let Some(app) = self.apps().get_mut(&requester.app) {
             if matches!(
                 response,
@@ -202,7 +202,7 @@ impl AppLinkManager {
                 let answer = pending_answer(&message.request);
                 let _ = sender
                     .connection
-                    .send(&HelperMessage::encode_response(message.sequence, &answer));
+                    .send(&HelperMessage::encode_response(&answer));
                 drop(apps);
                 LogManager::record_helper(
                     None,
@@ -219,7 +219,6 @@ impl AppLinkManager {
         let requester = Requester {
             app,
             user: sender.user,
-            sequence: message.sequence,
         };
         drop(apps);
         self.service

@@ -20,10 +20,6 @@ pub(super) fn setup(
 ) -> Result<TunnelSetup, TunnelProblem> {
     let gateway = address(settings.gateway.as_deref()).ok_or(TunnelProblem::Gateway)?;
     let own = address(settings.address.as_deref()).ok_or(TunnelProblem::Address)?;
-    let prefix_length = match text(settings.netmask.as_deref()) {
-        None => 32,
-        Some(netmask) => mask_length(netmask).ok_or(TunnelProblem::Netmask)?,
-    };
     if !(MIN_MTU..=MAX_MTU).contains(&settings.mtu) {
         return Err(TunnelProblem::Mtu);
     }
@@ -46,7 +42,6 @@ pub(super) fn setup(
         session,
         device,
         address: own,
-        prefix_length,
         mtu,
         routes,
     })

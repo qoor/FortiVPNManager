@@ -297,21 +297,3 @@ fn only_a_newer_installer_is_held_and_an_older_one_is_deleted() {
     assert_eq!(version, running_version());
     assert_eq!(names(&updates.prepared), Vec::<String>::new());
 }
-
-#[test]
-fn the_start_of_an_installation_is_recorded_in_place_of_the_records_before() {
-    let root = TestFolder::new("records");
-    let updates = updates(&root);
-    for name in ["5.started", "5.result", "update.log"] {
-        fs::write(updates.records.join(name), b"").unwrap();
-    }
-
-    let started = updates.record_start(6).unwrap();
-
-    assert_eq!(started, updates.records.join("6.started"));
-    assert_eq!(
-        names(&updates.records),
-        ["6.started", PREPARED, "update.log"]
-    );
-    assert!(updates.record_start(6).is_ok());
-}

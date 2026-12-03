@@ -44,8 +44,8 @@ pub trait Installer {
     /// Returns the error when the file cannot be opened.
     fn open_source(path: &Path) -> io::Result<File>;
 
-    /// Starts the OS's installer program on `installer`. The result of the installation numbered
-    /// `install` is written to `<install>.result` in `records` once the installation ends.
+    /// Starts the OS's installer program on `installer` as the installation numbered `install`,
+    /// with what it records in `records`.
     ///
     /// # Errors
     ///
@@ -60,12 +60,13 @@ pub trait Installer {
     /// by the result.
     fn installer_process(installation: &Self::Installation) -> Option<u32>;
 
-    /// Waits until the installation ended and its result was written. Answers the installer
-    /// program's exit code when the Helper sees it.
+    /// Waits until the installation ended. Answers the installer program's exit code when the
+    /// Helper sees it.
     ///
     /// # Errors
     ///
-    /// Returns the error when the end cannot be waited for, or the result was not written.
+    /// Returns the error when the end cannot be waited for, or what the installation records was
+    /// not written.
     ///
     /// # Panics
     ///
