@@ -1,3 +1,5 @@
+mod destination;
+
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{LazyLock, Mutex, MutexGuard};
@@ -6,14 +8,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fvm_common_base::log::{self, Entry, LogFolder};
 use fvm_common_base::protocol::{LogLevel, LogLine, LogSource, SessionId};
-use fvm_common_os_api::folders;
-use fvm_common_os_api::system_log::{Level, SystemLog};
 use jiff::Timestamp;
+
+use self::destination::Destination;
 
 /// The time between two passes that delete the days kept too long.
 const DISCARD_PERIOD: Duration = Duration::from_hours(24);
 
-static SYSTEM: LazyLock<Mutex<SystemLog>> = LazyLock::new(|| Mutex::new(SystemLog::app()));
+static SYSTEM: LazyLock<Mutex<<LogManager as Destination>::SystemLog>> =
+    LazyLock::new(|| Mutex::new(LogManager::open_system_log()));
 static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
 
 /// The level of a line in the OS log.
@@ -37,7 +40,7 @@ impl LogManager {
     /// Panics if the system does not say where the app's log folder is, or a thread panicked while
     /// it recorded.
     pub fn init() {
-        *recorder() = Some(Recorder::new(folders::app_logs()));
+        *recorder() = Some(Recorder::new(Self::log_folder()));
         thread::spawn(|| {
             loop {
                 let time = now();
@@ -73,15 +76,11 @@ impl LogManager {
     ///
     /// Panics if a thread panicked while it recorded.
     pub fn record_system(level: SystemLogLevel, text: &str) {
-        let level = match level {
-            SystemLogLevel::Info => Level::Info,
-            SystemLogLevel::Notice => Level::Notice,
-            SystemLogLevel::Error => Level::Error,
-        };
-        SYSTEM
-            .lock()
-            .expect("no thread panicked while it recorded")
-            .write(level, text);
+        Self::write_system_log(
+            &SYSTEM.lock().expect("no thread panicked while it recorded"),
+            level,
+            text,
+        );
     }
 
     /// Gives the lines recorded from now on to the caller, in place of the one that asked before.
@@ -129,12 +128,8 @@ struct Recorder {
 
 impl Recorder {
     fn new(root: PathBuf) -> Self {
-        #[cfg(unix)]
-        let folder = LogFolder::private(root);
-        #[cfg(windows)]
-        let folder = LogFolder::new(root);
         Self {
-            folder,
+            folder: LogFolder::private(root),
             subscriber: None,
         }
     }
