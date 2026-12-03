@@ -109,10 +109,8 @@ dependencies = [
  "interprocess",
  "nix",
  "security-framework",
- "signal-hook",
  "system-configuration",
  "widestring",
- "windows-service",
  "windows-sys 0.61.2",
 ]
 
@@ -131,9 +129,7 @@ dependencies = [
 name = "fvm-system-helper"
 version = "0.0.0"
 dependencies = [
- "fvm-common-os-api",
  "fvm-system-log",
- "fvm-system-protocol",
  "fvm-system-service",
 ]
 
@@ -177,6 +173,8 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
+ "signal-hook",
+ "windows-service",
 ]
 
 [[package]]
