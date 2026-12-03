@@ -1,5 +1,4 @@
 pub mod folders;
-pub mod installer;
 pub mod network;
 pub mod process;
 pub mod secrets;

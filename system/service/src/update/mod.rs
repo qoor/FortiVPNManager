@@ -1,4 +1,5 @@
 mod check;
+mod installer;
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -14,13 +15,12 @@ use fvm_common_base::protocol::{
     UpdateInstallResponse, UpdatePrepareRequest, UpdatePrepareResponse, UpdateRefusalReason,
     Version,
 };
-use fvm_common_os_api::folders;
-use fvm_common_os_api::installer::{self, Installation};
 use fvm_system_log::LogManager;
 use fvm_system_protocol::service::{Requester, ServiceClient, ServiceMessage};
 use ring::digest::{Context, SHA256};
 
 use self::check::{Refused, file_text};
+use self::installer::Installer;
 
 /// The public key of the key that signs the checksum files of the releases.
 const PUBLIC_KEY: [u8; 32] = [
@@ -78,7 +78,7 @@ impl UpdateManager {
     #[must_use]
     pub fn new(service: ServiceClient) -> Self {
         let (queue, work) = mpsc::channel();
-        let records = folders::update_records();
+        let records = Self::update_folder();
         Self {
             service,
             queue,
@@ -98,9 +98,8 @@ impl UpdateManager {
     ///
     /// Panics if a folder cannot be made and the logs were not made ready.
     pub fn init(&self) {
-        let made = folders::make_update_records(&self.updates.records)
-            .map(|()| &self.updates.prepared)
-            .and_then(|prepared| folders::make_records(prepared));
+        let made = Self::make_update_folder(&self.updates.records)
+            .and_then(|()| Self::make_prepared_folder(&self.updates.prepared));
         if let Err(error) = made {
             log(
                 LogLevel::Error,
@@ -222,18 +221,16 @@ impl UpdateManager {
             .updates
             .record_start(install)
             .map_err(|error| helper_failed("the start cannot be recorded", &error))?;
-        let installation =
-            installer::start_installation(&installer, &self.updates.records, install).map_err(
-                |error| {
-                    let _ = fs::remove_file(&started);
-                    helper_failed("the installer program cannot be started", &error)
-                },
-            )?;
+        let installation = Self::start_installer(&installer, &self.updates.records, install)
+            .map_err(|error| {
+                let _ = fs::remove_file(&started);
+                helper_failed("the installer program cannot be started", &error)
+            })?;
         log(
             LogLevel::Info,
             &format!("the installation {install} of the update {version} started"),
         );
-        let process = installation.process();
+        let process = Self::installer_process(&installation);
         let prepared = self.updates.prepared.clone();
         let waiter = thread::Builder::new()
             .name("fvm-update-wait".to_owned())
@@ -419,7 +416,7 @@ impl Updates {
 /// Opens the file at `source`, which the app named as `file`, when it is a regular file.
 fn open(source: &str, file: UpdateFile) -> Result<File, Refused> {
     let opened =
-        installer::open_source(Path::new(source)).map_err(|error| unreadable(file, &error))?;
+        UpdateManager::open_source(Path::new(source)).map_err(|error| unreadable(file, &error))?;
     if !opened
         .metadata()
         .map_err(|error| unreadable(file, &error))?
@@ -492,8 +489,12 @@ fn clear(prepared: &Path) -> io::Result<()> {
 }
 
 /// Waits for the installation numbered `install` to end, then deletes the prepared update.
-fn wait_for(installation: Installation, install: u64, prepared: &Path) {
-    match installation.wait() {
+fn wait_for(
+    installation: <UpdateManager as Installer>::Installation,
+    install: u64,
+    prepared: &Path,
+) {
+    match UpdateManager::wait_for_installation(installation) {
         Ok(Some(code)) => log(
             LogLevel::Info,
             &format!("the installation {install} ended with the exit code {code}"),

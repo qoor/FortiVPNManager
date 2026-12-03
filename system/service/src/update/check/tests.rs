@@ -7,7 +7,10 @@ use super::*;
 const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
 fn installer_name(version: &str) -> String {
-    format!("FortiVPNManager-{version}.{INSTALLER_EXTENSION}")
+    format!(
+        "FortiVPNManager-{version}.{}",
+        UpdateManager::INSTALLER_EXTENSION
+    )
 }
 
 /// An absolute path of the OS to `name`.
@@ -103,12 +106,13 @@ fn a_path_of_another_computer_or_of_a_device_is_refused() {
 
 #[test]
 fn an_installer_not_named_with_its_version_is_refused() {
+    let extension = UpdateManager::INSTALLER_EXTENSION;
     for name in [
-        format!("setup.{INSTALLER_EXTENSION}"),
-        format!("FortiVPNManager-26.3.{INSTALLER_EXTENSION}"),
+        format!("setup.{extension}"),
+        format!("FortiVPNManager-26.3.{extension}"),
         "FortiVPNManager-26.3.0.zip".to_owned(),
-        format!("FortiVPNManager-26.3.0-beta.{INSTALLER_EXTENSION}"),
-        format!("fortivpnmanager-26.3.0.{INSTALLER_EXTENSION}"),
+        format!("FortiVPNManager-26.3.0-beta.{extension}"),
+        format!("fortivpnmanager-26.3.0.{extension}"),
     ] {
         let request = request(
             absolute(&name),
