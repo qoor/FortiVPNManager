@@ -1,6 +1,8 @@
+mod lifecycle;
 pub mod operation_state;
 pub mod update;
 
+use std::process;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::{self, JoinHandle};
@@ -13,6 +15,7 @@ use fvm_system_log::LogManager;
 use fvm_system_protocol::app_link::{AppLinkManager, AppLinkWork};
 use fvm_system_protocol::service::{ExceptionRouteState, Requester, ServiceClient, ServiceMessage};
 
+use self::lifecycle::{Lifecycle, ServiceState};
 use self::operation_state::{OperationRecord, OperationStateManager, OperationStateWork};
 use self::update::{UpdateManager, UpdateWork};
 
@@ -59,6 +62,40 @@ impl VpnHelperService {
             messages: Mutex::new(messages),
             features: OnceLock::new(),
         }
+    }
+
+    /// Runs the main service as the Helper's OS service until the Helper is asked to stop. When the
+    /// Helper cannot run as the service, the error is printed and the process ends.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the stop notice cannot be connected, the main service cannot be made ready or the OS
+    /// cannot be told the service's state.
+    pub fn run_service(self) {
+        let helper = Arc::new(self);
+        let entered = Self::enter_service(move || {
+            let stopping = Arc::clone(&helper);
+            Self::connect_stop_notice(move || {
+                Self::report_state(ServiceState::Stopping);
+                stopping.push(ServiceMessage::StopRequested);
+            });
+            Self::report_state(ServiceState::Starting);
+            helper.init();
+            Self::report_state(ServiceState::Running);
+            helper.run();
+            Self::report_state(ServiceState::Stopped);
+        });
+        if let Err(error) = entered {
+            eprintln!(
+                "FortiVPNManagerHelper cannot run as the FortiVPNManager Helper service: {error}"
+            );
+            process::exit(1);
+        }
+    }
+
+    /// Ends the Helper at once so that the OS starts it again.
+    pub fn restart_service() -> ! {
+        Self::end_process_for_restart()
     }
 
     /// Puts one message into the main service's queue.
