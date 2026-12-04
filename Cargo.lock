@@ -98,6 +98,9 @@ version = "0.0.0"
 dependencies = [
  "fvm-common-base",
  "fvm-common-os-api",
+ "interprocess",
+ "nix",
+ "widestring",
 ]
 
 [[package]]
@@ -106,7 +109,6 @@ version = "0.0.0"
 dependencies = [
  "block2",
  "core-foundation",
- "interprocess",
  "security-framework",
  "system-configuration",
  "widestring",

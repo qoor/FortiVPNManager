@@ -1,5 +1,3 @@
-use fvm_common_os_api::transport::Listener as TestListener;
-
 use super::*;
 
 const MAX: usize = 1024;
@@ -7,11 +5,14 @@ const LARGE: usize = 1 << 20;
 
 /// The Helper's connection and an app's connection that sent `first`, with the connection point
 /// that keeps them. The Helper's connection takes messages of `helper_max` bytes at most.
-fn pair(first: &[u8], helper_max: usize) -> (TestListener, Connection, Connection) {
-    let listener = TestListener::for_tests(LARGE + 4).unwrap();
-    let app = Connection::start(listener.connect_for_tests().unwrap(), false, LARGE);
+fn pair(
+    first: &[u8],
+    helper_max: usize,
+) -> (<IoLoop as Transport>::Listener, Connection, Connection) {
+    let listener = IoLoop::open_for_tests(LARGE + 4).unwrap();
+    let app = Connection::start(IoLoop::connect_for_tests(&listener).unwrap(), false, LARGE);
     app.send(first).unwrap();
-    let helper = Connection::start(listener.accept().unwrap(), true, helper_max);
+    let helper = Connection::start(IoLoop::accept(&listener).unwrap(), true, helper_max);
     (listener, helper, app)
 }
 
@@ -83,11 +84,14 @@ fn a_message_longer_than_the_connection_takes_is_refused() {
 
 #[test]
 fn a_connection_that_ends_inside_a_message_has_ended() {
-    let listener = TestListener::for_tests(LARGE + 4).unwrap();
-    let mut app = listener.connect_for_tests().unwrap();
-    app.start_write(b"\x00\x00\x00\x09cut").unwrap();
-    assert!(matches!(app.wait(), TransportEvent::WriteDone(Ok(()))));
-    let helper = Connection::start(listener.accept().unwrap(), true, MAX);
+    let listener = IoLoop::open_for_tests(LARGE + 4).unwrap();
+    let mut app = IoLoop::connect_for_tests(&listener).unwrap();
+    IoLoop::start_write(&mut app, b"\x00\x00\x00\x09cut").unwrap();
+    assert!(matches!(
+        IoLoop::wait(&mut app),
+        TransportEvent::WriteDone(Ok(()))
+    ));
+    let helper = Connection::start(IoLoop::accept(&listener).unwrap(), true, MAX);
     drop(app);
     assert_eq!(helper.receive().unwrap(), None);
 }

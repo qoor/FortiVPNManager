@@ -1,3 +1,5 @@
+mod transport;
+
 use std::collections::VecDeque;
 use std::io;
 use std::sync::mpsc::{self, Sender};
@@ -5,11 +7,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 
 use fvm_common_base::protocol::frame::{FrameParser, FrameTooLong, frame};
-use fvm_common_os_api::transport::{self, Flusher, Transport, TransportEvent, Waker};
+
+use crate::transport::{Transport, TransportEvent};
 
 /// The Helper's end of a connection point: the place apps connect to.
 pub struct Listener {
-    listener: transport::Listener,
+    listener: <IoLoop as Transport>::Listener,
     max_message_bytes: usize,
 }
 
@@ -22,7 +25,7 @@ impl Listener {
     /// Returns the error when the connection point cannot be opened.
     pub fn open(name: &str, max_message_bytes: usize) -> io::Result<Self> {
         Ok(Self {
-            listener: transport::Listener::open(name, max_message_bytes + 4)?,
+            listener: IoLoop::open(name, max_message_bytes + 4)?,
             max_message_bytes,
         })
     }
@@ -35,7 +38,7 @@ impl Listener {
     /// Returns the error when the connection point cannot take connections.
     pub fn accept(&self) -> io::Result<Connection> {
         Ok(Connection::start(
-            self.listener.accept()?,
+            IoLoop::accept(&self.listener)?,
             true,
             self.max_message_bytes,
         ))
@@ -47,8 +50,8 @@ impl Listener {
 /// connection closes it once what was sent is written and passed to the other end.
 pub struct Connection {
     state: Arc<ConnectionState>,
-    waker: Waker,
-    flusher: Flusher,
+    waker: <IoLoop as Transport>::Waker,
+    flusher: <IoLoop as Transport>::Flusher,
     peer_user: Option<u32>,
     receiving: Mutex<Receiving>,
     max_message_bytes: usize,
@@ -88,7 +91,7 @@ struct Receiving {
 
 /// What the I/O loop of a connection holds, on a thread of its own.
 struct IoLoop {
-    transport: Transport,
+    transport: <IoLoop as Transport>::Connection,
     state: Arc<ConnectionState>,
     received: Sender<RecvEvent>,
     /// Whether a writing in progress stops the reading: set for a connection a `Listener` took.
@@ -105,13 +108,17 @@ impl Connection {
     /// there.
     pub fn connect(name: &str, max_message_bytes: usize) -> io::Result<Self> {
         Ok(Self::start(
-            Transport::connect(name, max_message_bytes + 4)?,
+            IoLoop::connect(name, max_message_bytes + 4)?,
             false,
             max_message_bytes,
         ))
     }
 
-    fn start(transport: Transport, backpressure: bool, max_message_bytes: usize) -> Self {
+    fn start(
+        transport: <IoLoop as Transport>::Connection,
+        backpressure: bool,
+        max_message_bytes: usize,
+    ) -> Self {
         let state = Arc::new(ConnectionState {
             send_queue: Mutex::new(SendQueue {
                 pending: VecDeque::new(),
@@ -124,9 +131,9 @@ impl Connection {
         let (sender, received) = mpsc::channel();
         let connection = Self {
             state: Arc::clone(&state),
-            waker: transport.waker(),
-            flusher: transport.flusher(),
-            peer_user: transport.peer_user().ok(),
+            waker: IoLoop::waker(&transport),
+            flusher: IoLoop::flusher(&transport),
+            peer_user: IoLoop::peer(&transport).ok(),
             receiving: Mutex::new(Receiving {
                 received,
                 parser: FrameParser::default(),
@@ -160,7 +167,7 @@ impl Connection {
         }
         send_queue.pending.push_back(frame(message));
         drop(send_queue);
-        self.waker.wake();
+        IoLoop::wake(&self.waker);
         Ok(())
     }
 
@@ -182,7 +189,7 @@ impl Connection {
         let ended = send_queue.ended;
         drop(send_queue);
         if !ended {
-            self.flusher.flush();
+            IoLoop::flush(&self.flusher);
         }
     }
 
@@ -248,7 +255,7 @@ impl Drop for Connection {
     /// Has the I/O loop end once what was sent is written and passed to the other end.
     fn drop(&mut self) {
         self.state.send_queue().dropped = true;
-        self.waker.wake();
+        IoLoop::wake(&self.waker);
     }
 }
 
@@ -272,7 +279,7 @@ impl IoLoop {
         drop(send_queue);
         let last = match result {
             Ok(()) => {
-                self.transport.flusher().flush();
+                Self::flush(&Self::flusher(&self.transport));
                 RecvEvent::End
             }
             Err(error)
@@ -286,6 +293,7 @@ impl IoLoop {
             Err(error) => RecvEvent::Failed(error),
         };
         let _ = self.received.send(last);
+        Self::close(self.transport);
     }
 
     /// Ok when the connection was dropped with everything sent written; the end or the error of
@@ -300,7 +308,7 @@ impl IoLoop {
                     Some(bytes) => {
                         send_queue.write_pending = true;
                         drop(send_queue);
-                        self.transport.start_write(&bytes)?;
+                        Self::start_write(&mut self.transport, &bytes)?;
                         write_pending = true;
                     }
                     None if send_queue.dropped => return Ok(()),
@@ -309,10 +317,10 @@ impl IoLoop {
             }
             let held_back = self.backpressure && write_pending;
             if !read_pending && !held_back {
-                self.transport.start_read()?;
+                Self::start_read(&mut self.transport)?;
                 read_pending = true;
             }
-            match self.transport.wait() {
+            match Self::wait(&mut self.transport) {
                 TransportEvent::Wakeup => {}
                 TransportEvent::WriteDone(done) => {
                     write_pending = false;

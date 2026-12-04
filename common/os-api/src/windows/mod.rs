@@ -1,5 +1,5 @@
 pub mod event_log;
 pub mod ip_helper;
+pub mod pipe;
 pub mod process;
 pub mod secrets;
-pub mod transport;
