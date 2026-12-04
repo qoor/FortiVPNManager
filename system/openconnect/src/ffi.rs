@@ -1,13 +1,7 @@
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
-#[cfg(unix)]
-pub(crate) type CmdSocket = c_int;
-#[cfg(windows)]
-pub(crate) type CmdSocket = usize;
-#[cfg(unix)]
-pub(crate) const CMD_PIPE_ERR: CmdSocket = -1;
-#[cfg(windows)]
-pub(crate) const CMD_PIPE_ERR: CmdSocket = usize::MAX;
+use crate::Session;
+use crate::command_channel::CommandChannel;
 
 pub(crate) const PRG_ERR: c_int = 0;
 pub(crate) const PRG_INFO: c_int = 1;
@@ -101,7 +95,9 @@ unsafe extern "C" {
     pub(crate) fn openconnect_set_system_trust(vpninfo: *mut OpenConnectInfo, val: c_uint);
     pub(crate) fn openconnect_parse_url(vpninfo: *mut OpenConnectInfo, url: *const c_char)
     -> c_int;
-    pub(crate) fn openconnect_setup_cmd_pipe(vpninfo: *mut OpenConnectInfo) -> CmdSocket;
+    pub(crate) fn openconnect_setup_cmd_pipe(
+        vpninfo: *mut OpenConnectInfo,
+    ) -> <Session<'static> as CommandChannel>::Channel;
     pub(crate) fn openconnect_obtain_cookie(vpninfo: *mut OpenConnectInfo) -> c_int;
     pub(crate) fn openconnect_get_peer_cert_hash(vpninfo: *mut OpenConnectInfo) -> *const c_char;
     pub(crate) fn openconnect_set_option_value(opt: *mut OcFormOpt, value: *const c_char) -> c_int;
@@ -115,16 +111,6 @@ unsafe extern "C" {
         vpninfo: *mut OpenConnectInfo,
         handler: Option<Notify>,
     );
-    #[cfg(target_os = "macos")]
-    pub(crate) fn openconnect_setup_tun_fd(vpninfo: *mut OpenConnectInfo, tun_fd: c_int) -> c_int;
-    #[cfg(windows)]
-    pub(crate) fn openconnect_setup_tun_device(
-        vpninfo: *mut OpenConnectInfo,
-        vpnc_script: *const c_char,
-        ifname: *const c_char,
-    ) -> c_int;
-    #[cfg(windows)]
-    pub(crate) fn openconnect_get_ifname(vpninfo: *mut OpenConnectInfo) -> *const c_char;
     pub(crate) fn openconnect_get_ip_info(
         vpninfo: *mut OpenConnectInfo,
         info: *mut *const OcIpInfo,
