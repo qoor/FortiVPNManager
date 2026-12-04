@@ -1,3 +1,4 @@
+mod configuration;
 mod exception;
 
 use std::collections::BTreeMap;
@@ -13,13 +14,13 @@ use fvm_common_base::protocol::{
     Ipv4Network, LogLevel, SessionId, TunnelRoute, TunnelSetupStep,
 };
 use fvm_common_base::validation::check_exception_rules;
-use fvm_common_os_api::network::{self, Added, PrimaryNetwork, Route, Watch};
 use fvm_system_log::LogManager;
 use fvm_system_protocol::service::{
     ExceptionRoute, ExceptionRouteState, ExceptionRoutesRecord, Requester, ServiceClient,
     ServiceMessage, SessionEnd, TunnelRouteState, TunnelSetup, TunnelSetupOutcome,
 };
 
+use self::configuration::{Added, Configuration, PrimaryNetwork, Route};
 use self::exception::Rules;
 
 /// One piece of work for the network manager.
@@ -52,7 +53,7 @@ pub struct NetworkManager {
     /// Set while a change the watch saw waits in the queue, so that the changes it sees meanwhile
     /// are taken with it.
     change_waiting: Arc<AtomicBool>,
-    watch: Mutex<Option<Watch>>,
+    watch: Mutex<Option<<Self as Configuration>::Watch>>,
     state: Mutex<State>,
 }
 
@@ -133,7 +134,7 @@ impl NetworkManager {
     pub fn init(&self) {
         let queue = self.queue.clone();
         let waiting = Arc::clone(&self.change_waiting);
-        let watch = Watch::start(move || {
+        let watch = Self::start_watch(move || {
             if !waiting.swap(true, Ordering::SeqCst) {
                 let _ = queue.send(NetworkWork::NetworkChanged(NetworkChange));
             }
@@ -146,7 +147,7 @@ impl NetworkManager {
                 &format!("the network the device is on cannot be watched: {error}"),
             ),
         }
-        match network::primary_network() {
+        match Self::primary_network() {
             Ok(network) => self.state().network = network,
             Err(error) => log(None, LogLevel::Error, &cannot_read(&error)),
         }
@@ -229,7 +230,7 @@ impl NetworkManager {
     /// Applies the settings of `setup`. What a step that fails leaves of the steps before it is
     /// undone.
     fn apply_tunnel(&self, state: &mut State, setup: &TunnelSetup) -> Result<(), SetupFailure> {
-        match network::primary_network() {
+        match Self::primary_network() {
             Ok(network) => state.network = network,
             Err(error) => log(Some(setup.session), LogLevel::Error, &cannot_read(&error)),
         }
@@ -251,7 +252,7 @@ impl NetworkManager {
     }
 
     fn apply_steps(&self, state: &mut State, setup: &TunnelSetup) -> Result<(), SetupFailure> {
-        network::set_tunnel_address(&setup.device, setup.address, setup.mtu)
+        Self::set_tunnel_address(&setup.device, setup.address, setup.mtu)
             .map_err(failure(TunnelSetupStep::Device))?;
         state.failed.clear();
         self.update_routes(state);
@@ -273,7 +274,7 @@ impl NetworkManager {
             .iter()
             .filter(|destination| !tunnel.taken.contains(destination))
         {
-            if let Err(error) = network::delete_route(&tunnel_route(*destination, &tunnel.device)) {
+            if let Err(error) = Self::delete_route(&tunnel_route(*destination, &tunnel.device)) {
                 log(
                     Some(session),
                     LogLevel::Error,
@@ -285,7 +286,7 @@ impl NetworkManager {
             for destination in tunnel.taken {
                 let from = tunnel_route(destination, &tunnel.device);
                 let to = tunnel_route(destination, &before.device);
-                match network::move_route(&from, &to) {
+                match Self::move_route(&from, &to) {
                     Ok(()) => before.routes.push(destination),
                     Err(error) => log(
                         Some(before.session),
@@ -312,8 +313,7 @@ impl NetworkManager {
         let tunnel = state.tunnels.remove(index);
         if left_running {
             for destination in &tunnel.routes {
-                if let Err(error) =
-                    network::delete_route(&tunnel_route(*destination, &tunnel.device))
+                if let Err(error) = Self::delete_route(&tunnel_route(*destination, &tunnel.device))
                 {
                     log(
                         Some(session),
@@ -394,7 +394,7 @@ impl NetworkManager {
     fn follow_network_change(&self, _change: &NetworkChange) {
         self.change_waiting.store(false, Ordering::SeqCst);
         let mut state = self.state();
-        match network::primary_network() {
+        match Self::primary_network() {
             Ok(network) => state.network = network,
             Err(error) => {
                 log(None, LogLevel::Error, &cannot_read(&error));
@@ -441,7 +441,7 @@ impl NetworkManager {
             .expect("no thread panicked with it")
             .take()
         {
-            watch.stop();
+            Self::stop_watch(watch);
         }
         let mut state = self.state();
         state.rules.clear();
@@ -475,7 +475,7 @@ impl NetworkManager {
             self.report_routes(recorded);
         }
         for route in &changes.remove {
-            match network::delete_route(&exception_route(route)) {
+            match Self::delete_route(&exception_route(route)) {
                 Ok(()) => state.routes.retain(|held| held != route),
                 Err(error) => log(
                     None,
@@ -489,7 +489,7 @@ impl NetworkManager {
         }
         leave_out_tunnel_routes(state, &changes.add);
         for route in changes.add {
-            match network::add_route(&exception_route(&route)) {
+            match Self::add_route(&exception_route(&route)) {
                 Ok(Added::New) => state.routes.push(route),
                 Ok(Added::AlreadyThere) => state.found.push(route),
                 Err(error) => {
@@ -557,13 +557,13 @@ fn take_routes(state: &mut State, setup: &TunnelSetup) -> io::Result<()> {
             .rposition(|tunnel| tunnel.routes.contains(&destination));
         if let Some(before) = before {
             let from = tunnel_route(destination, &state.tunnels[before].device);
-            network::move_route(&from, &to)?;
+            NetworkManager::move_route(&from, &to)?;
             state.tunnels[before]
                 .routes
                 .retain(|carried| *carried != destination);
             state.tunnels[newest].routes.push(destination);
             state.tunnels[newest].taken.push(destination);
-        } else if network::add_route(&to)? == Added::New {
+        } else if NetworkManager::add_route(&to)? == Added::New {
             state.tunnels[newest].routes.push(destination);
         }
     }
@@ -581,7 +581,9 @@ fn drop_routes_left_behind(state: &mut State) {
     for tunnel in others {
         tunnel.left_out.clear();
         for destination in tunnel.routes.drain(..) {
-            if let Err(error) = network::delete_route(&tunnel_route(destination, &tunnel.device)) {
+            if let Err(error) =
+                NetworkManager::delete_route(&tunnel_route(destination, &tunnel.device))
+            {
                 log(
                     Some(tunnel.session),
                     LogLevel::Error,
@@ -609,7 +611,7 @@ fn leave_out_tunnel_routes(state: &mut State, adding: &[ExceptionRoute]) {
             })
             .collect();
         for destination in covered {
-            match network::delete_route(&tunnel_route(destination, &tunnel.device)) {
+            match NetworkManager::delete_route(&tunnel_route(destination, &tunnel.device)) {
                 Ok(()) => {
                     tunnel.routes.retain(|carried| *carried != destination);
                     tunnel.left_out.push(destination);
@@ -640,7 +642,7 @@ fn bring_back_tunnel_routes(state: &mut State) {
             })
             .collect();
         for destination in uncovered {
-            match network::add_route(&tunnel_route(destination, &tunnel.device)) {
+            match NetworkManager::add_route(&tunnel_route(destination, &tunnel.device)) {
                 Ok(added) => {
                     tunnel.left_out.retain(|left| *left != destination);
                     if added == Added::New {

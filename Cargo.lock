@@ -117,11 +117,15 @@ dependencies = [
 name = "fvm-system-connection"
 version = "0.0.0"
 dependencies = [
+ "core-foundation",
  "fvm-common-base",
  "fvm-common-os-api",
  "fvm-system-log",
  "fvm-system-openconnect",
  "fvm-system-protocol",
+ "system-configuration",
+ "widestring",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

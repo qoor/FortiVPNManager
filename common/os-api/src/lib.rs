@@ -6,6 +6,6 @@ pub mod macos;
 pub mod windows;
 
 #[cfg(target_os = "macos")]
-pub use macos::{network, os_log, secrets, transport};
+pub use macos::{core_foundation, os_log, secrets, system_configuration, transport};
 #[cfg(windows)]
-pub use windows::{event_log, network, process, secrets, transport};
+pub use windows::{event_log, ip_helper, process, secrets, transport};

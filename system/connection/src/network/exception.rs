@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
 use fvm_common_base::protocol::Ipv4Network;
-use fvm_common_os_api::network::PrimaryNetwork;
 use fvm_system_protocol::service::ExceptionRoute;
+
+use super::configuration::PrimaryNetwork;
 
 /// One user's exception rules.
 pub(super) struct Rules {
