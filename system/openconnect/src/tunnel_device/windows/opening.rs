@@ -21,6 +21,6 @@ pub(super) fn open_tunnel_device(vpninfo: *mut OpenConnectInfo) -> Result<String
         return Err("openconnect cannot set up the tunnel device".to_owned());
     }
     // SAFETY: The session is live; the name is null or NUL-terminated.
-    unsafe { text(openconnect_get_ifname(vpninfo)) }
-        .ok_or_else(|| "openconnect gave the tunnel device no name".to_owned())
+    Ok(unsafe { text(openconnect_get_ifname(vpninfo)) }
+        .expect("openconnect names the tunnel device it opens"))
 }
