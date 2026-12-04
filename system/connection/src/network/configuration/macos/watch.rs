@@ -26,17 +26,11 @@ pub struct Watch {
 pub(super) fn start_watch(notify: impl Fn() + Send + Sync + 'static) -> io::Result<Watch> {
     let (started, start) = mpsc::channel();
     let thread = thread::spawn(move || {
-        let watching = watch_on_this_thread(notify);
-        let watching = match watching {
-            Ok(source) => {
-                let reply = (CFRunLoop::get_current(), source);
-                started.send(Ok(reply)).is_ok()
-            }
-            Err(error) => {
-                let _ = started.send(Err(error));
-                false
-            }
-        };
+        let reply = watch_on_this_thread(notify).map(|source| (CFRunLoop::get_current(), source));
+        let watching = reply.is_ok();
+        started
+            .send(reply)
+            .expect("the caller waits for the answer of the thread that watches");
         if watching {
             CFRunLoop::run_current();
         }
