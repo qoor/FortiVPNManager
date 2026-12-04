@@ -1,38 +1,24 @@
 #![allow(unsafe_code)]
 
+mod command_channel;
 mod ffi;
+mod tunnel_device;
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
-#[cfg(unix)]
-use std::fs::File;
 use std::io;
-#[cfg(unix)]
-use std::io::Write;
-#[cfg(unix)]
-use std::mem::ManuallyDrop;
-#[cfg(unix)]
-use std::os::fd::FromRawFd;
-#[cfg(target_os = "macos")]
-use std::os::fd::{AsRawFd, OwnedFd};
 use std::ptr::{self, NonNull};
-#[cfg(target_os = "macos")]
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-#[cfg(target_os = "macos")]
-use nix::sys::socket::{
-    AddressFamily, SockFlag, SockProtocol, SockType, SysControlAddr, connect, socket,
-};
-
-use self::ffi::{CmdSocket, OcAuthForm, OcFormOpt, OcIpInfo, OcSplitInclude, OpenConnectInfo};
+use self::command_channel::CommandChannel;
+use self::ffi::{OcAuthForm, OcFormOpt, OcIpInfo, OcSplitInclude, OpenConnectInfo};
+use self::tunnel_device::TunnelDevice;
 
 /// The shortest time openconnect waits between two attempts to reconnect, in seconds.
 pub const RECONNECT_INTERVAL_MIN: i32 = 10;
 
 const USER_AGENT: &CStr = c"AnyConnect-compatible OpenConnect VPN Agent";
-#[cfg(target_os = "macos")]
-const UTUN_CONTROL_NAME: &str = "com.apple.net.utun_control";
 
 /// Makes openconnect ready for sessions. The Helper calls it once, before its first session. On
 /// Windows it also loads `wintun.dll` from the Helper's folder and keeps it loaded for the life of
@@ -51,8 +37,7 @@ pub fn init() -> io::Result<()> {
     assert_eq!(code, 0, "openconnect makes its TLS library ready");
     // SAFETY: `line` has the shim's line type and lives as long as the process.
     unsafe { ffi::fvm_oc_set_line(line) };
-    #[cfg(windows)]
-    keep_wintun_loaded()?;
+    Session::prepare_tunnel_driver()?;
     Ok(())
 }
 
@@ -117,7 +102,7 @@ pub struct Commands(Arc<Mutex<CommandState>>);
 
 #[derive(Default)]
 struct CommandState {
-    pipe: Option<CmdSocket>,
+    pipe: Option<<Session<'static> as CommandChannel>::Channel>,
     pending: Option<u8>,
 }
 
@@ -140,15 +125,15 @@ impl Commands {
     fn send(&self, command: u8) {
         let mut state = self.state();
         match state.pipe {
-            Some(pipe) => send_command(pipe, command),
+            Some(pipe) => Session::send_command(pipe, command),
             None => state.pending = Some(command),
         }
     }
 
-    fn arm(&self, pipe: CmdSocket) {
+    fn arm(&self, pipe: <Session<'static> as CommandChannel>::Channel) {
         let mut state = self.state();
         if let Some(command) = state.pending.take() {
-            send_command(pipe, command);
+            Session::send_command(pipe, command);
         }
         state.pipe = Some(pipe);
     }
@@ -187,8 +172,7 @@ impl<'h> Session<'h> {
         let callbacks = Box::new(Callbacks {
             handler,
             vpninfo: AtomicPtr::new(ptr::null_mut()),
-            #[cfg(target_os = "macos")]
-            tun: OnceLock::new(),
+            device: OnceLock::new(),
         });
         let privdata = ptr::from_ref::<Callbacks<'h>>(&callbacks).cast_mut().cast();
         // SAFETY: The user agent is NUL-terminated, the callbacks have openconnect's types, and
@@ -222,7 +206,7 @@ impl<'h> Session<'h> {
         assert_eq!(protocol, 0, "openconnect has the fortinet protocol");
         // SAFETY: The session is live.
         let pipe = unsafe { ffi::openconnect_setup_cmd_pipe(raw.as_ptr()) };
-        if pipe == ffi::CMD_PIPE_ERR {
+        if pipe == Self::CHANNEL_ERROR {
             return Err(-ffi::EIO);
         }
         session.commands.arm(pipe);
@@ -383,94 +367,8 @@ impl Field<'_> {
 struct Callbacks<'h> {
     handler: &'h dyn Handler,
     vpninfo: AtomicPtr<OpenConnectInfo>,
-    /// The tunnel device the session was given, closed once the session is freed.
-    #[cfg(target_os = "macos")]
-    tun: OnceLock<OwnedFd>,
-}
-
-#[cfg(unix)]
-fn send_command(pipe: CmdSocket, command: u8) {
-    // SAFETY: Commands writes only while the session is live, and the session stops it before
-    // openconnect_vpninfo_free closes the pipe; ManuallyDrop leaves the pipe open.
-    let pipe = ManuallyDrop::new(unsafe { File::from_raw_fd(pipe) });
-    let _ = (&*pipe).write(&[command]);
-}
-
-#[cfg(windows)]
-fn send_command(pipe: CmdSocket, command: u8) {
-    // SAFETY: Commands writes only while the session is live, and the session stops it before
-    // openconnect_vpninfo_free closes the socket; the byte is live for the call.
-    unsafe { windows_sys::Win32::Networking::WinSock::send(pipe, &raw const command, 1, 0) };
-}
-
-#[cfg(windows)]
-fn keep_wintun_loaded() -> io::Result<()> {
-    use windows_sys::Win32::System::LibraryLoader::{
-        LOAD_LIBRARY_SEARCH_APPLICATION_DIR, LoadLibraryExW,
-    };
-
-    let name = widestring::U16CString::from_str("wintun.dll").expect("the name has no NUL");
-    // SAFETY: The name is NUL-terminated and live for the call, which only reads it; the reserved
-    // file handle is null.
-    let module = unsafe {
-        LoadLibraryExW(
-            name.as_ptr(),
-            ptr::null_mut(),
-            LOAD_LIBRARY_SEARCH_APPLICATION_DIR,
-        )
-    };
-    if module.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
-fn open_utun() -> io::Result<(OwnedFd, String)> {
-    let fd = socket(
-        AddressFamily::System,
-        SockType::Datagram,
-        SockFlag::empty(),
-        SockProtocol::KextControl,
-    )?;
-    let id = SysControlAddr::from_name(fd.as_raw_fd(), UTUN_CONTROL_NAME, 0)?.id();
-    for unit in 0..255 {
-        if connect(fd.as_raw_fd(), &SysControlAddr::new(id, unit + 1)).is_ok() {
-            return Ok((fd, format!("utun{unit}")));
-        }
-    }
-    Err(io::Error::last_os_error())
-}
-
-/// Opens the session's tunnel device and gives it to openconnect.
-#[cfg(target_os = "macos")]
-fn open_device(callbacks: &Callbacks<'_>, vpninfo: *mut OpenConnectInfo) -> Result<String, String> {
-    let (fd, name) = open_utun().map_err(|error| format!("utun cannot be opened: {error}"))?;
-    let raw = fd.as_raw_fd();
-    callbacks
-        .tun
-        .set(fd)
-        .expect("openconnect sets up a session's tunnel once");
-    // SAFETY: The session is live; the callbacks keep the device open until after
-    // openconnect_vpninfo_free, and openconnect closes a tunnel device only for a vpnc-script,
-    // which the session never sets.
-    if unsafe { ffi::openconnect_setup_tun_fd(vpninfo, raw) } == 0 {
-        Ok(name)
-    } else {
-        Err(format!("openconnect did not take {name}"))
-    }
-}
-
-/// Has openconnect open the session's tunnel device.
-#[cfg(windows)]
-fn open_device(_: &Callbacks<'_>, vpninfo: *mut OpenConnectInfo) -> Result<String, String> {
-    // SAFETY: The session is live; without a script or a name openconnect picks its own.
-    if unsafe { ffi::openconnect_setup_tun_device(vpninfo, ptr::null(), ptr::null()) } != 0 {
-        return Err("openconnect cannot set up the tunnel device".to_owned());
-    }
-    // SAFETY: The session is live; the name is null or NUL-terminated.
-    unsafe { text(ffi::openconnect_get_ifname(vpninfo)) }
-        .ok_or_else(|| "openconnect gave the tunnel device no name".to_owned())
+    /// What the session keeps of its tunnel device until it is freed.
+    device: OnceLock<<Session<'static> as TunnelDevice>::Device>,
 }
 
 /// The tunnel settings openconnect holds for the session.
@@ -585,7 +483,7 @@ unsafe extern "C" fn setup_tun(privdata: *mut c_void) {
     let vpninfo = callbacks.vpninfo.load(Ordering::SeqCst);
     // SAFETY: openconnect calls the handler with the session live and its settings set.
     let settings = unsafe { ip_info(vpninfo) };
-    let device = open_device(callbacks, vpninfo);
+    let device = Session::open_tunnel_device(vpninfo, &callbacks.device);
     callbacks.handler.tunnel(device, &settings);
 }
 
