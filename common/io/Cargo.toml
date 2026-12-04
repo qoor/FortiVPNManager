@@ -7,8 +7,15 @@ publish.workspace = true
 fvm-common-base.workspace = true
 fvm-common-os-api.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+interprocess.workspace = true
+widestring.workspace = true
+
 [dev-dependencies]
 fvm-common-os-api = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+nix = { workspace = true, features = ["user"] }
 
 [lints]
 workspace = true

@@ -1,42 +1,39 @@
 use std::io::ErrorKind;
 
-use super::super::xpc::XpcConnection;
-use super::*;
+use fvm_common_os_api::xpc::XpcEndpoint;
 
-// SAFETY: the declaration is that of <unistd.h>.
-unsafe extern "C" {
-    fn geteuid() -> u32;
-}
+use super::super::listener::{Listener, accept, connect_for_tests, open, open_for_tests};
+use super::*;
 
 const NOT_REGISTERED: &str = "com.qoor.FortiVPNManager.test.not-registered";
 /// The longest frame the tests' connections carry.
 const FRAME: usize = 1024;
 
 /// Writes `bytes` and waits until the writing is done.
-fn write(transport: &mut Transport, bytes: &[u8]) {
-    transport.start_write(bytes).unwrap();
+fn write(connection: &mut Connection, bytes: &[u8]) {
+    start_write(connection, bytes);
     assert!(matches!(
-        transport.wait(),
+        wait(connection),
         TransportEvent::WriteDone(Ok(()))
     ));
 }
 
 /// Reads what arrives next.
-fn read(transport: &mut Transport) -> io::Result<Vec<u8>> {
-    transport.start_read().unwrap();
-    match transport.wait() {
+fn read(connection: &mut Connection) -> io::Result<Vec<u8>> {
+    start_read(connection);
+    match wait(connection) {
         TransportEvent::ReadDone(read) => read,
         _ => panic!("only a reading is in progress"),
     }
 }
 
-/// An app's transport that wrote `first`, and the Helper's transport that took it, with the
+/// An app's connection that wrote `first`, and the Helper's connection that took it, with the
 /// connection point that keeps them.
-fn pair(first: &[u8]) -> (Listener, Transport, Transport) {
-    let listener = Listener::for_tests(FRAME).unwrap();
-    let mut app = listener.connect_for_tests().unwrap();
+fn pair(first: &[u8]) -> (Listener, Connection, Connection) {
+    let listener = open_for_tests(FRAME);
+    let mut app = connect_for_tests(&listener);
     write(&mut app, first);
-    let helper = listener.accept().unwrap();
+    let helper = accept(&listener).unwrap();
     (listener, helper, app)
 }
 
@@ -60,22 +57,23 @@ fn writings_arrive_in_the_order_they_were_written() {
 
 #[test]
 fn a_writing_is_not_done_while_the_other_end_has_not_taken_more_than_it_may() {
-    let listener = Listener::for_tests(FRAME).unwrap();
-    let app = XpcConnection::to_point(&listener.point);
+    let listener = open_for_tests(FRAME);
+    let created = XpcConnection::create_from_endpoint(&XpcEndpoint::create(&listener.point));
     let (release, released) = mpsc::channel::<()>();
     let released = Mutex::new(released);
-    app.set_event_handler(move |_| {
+    let app = created.activate(move |_| {
         let _ = released.lock().unwrap().recv();
     });
-    app.resume();
-    app.send(b"first");
-    let mut helper = listener.accept().unwrap();
-    let waker = helper.waker();
+    let mut first = XpcDictionary::create();
+    first.set_data(MESSAGE, b"first");
+    app.send_message(&first);
+    let mut helper = accept(&listener).unwrap();
+    let waker = waker(&helper);
     let mut written = 0;
     loop {
-        helper.start_write(&[written]).unwrap();
-        waker.wake();
-        match helper.wait() {
+        start_write(&mut helper, &[written]);
+        wake(&waker);
+        match wait(&mut helper) {
             TransportEvent::WriteDone(done) => {
                 done.unwrap();
                 written += 1;
@@ -86,16 +84,19 @@ fn a_writing_is_not_done_while_the_other_end_has_not_taken_more_than_it_may() {
     }
     assert!(usize::from(written) >= SEND_WINDOW, "{written}");
     drop(release);
-    assert!(matches!(helper.wait(), TransportEvent::WriteDone(Ok(()))));
+    assert!(matches!(
+        wait(&mut helper),
+        TransportEvent::WriteDone(Ok(()))
+    ));
 }
 
 #[test]
 fn a_message_longer_than_the_connection_takes_is_not_taken() {
-    let listener = Listener::for_tests(FRAME).unwrap();
-    let mut app = listener.connect_for_tests().unwrap();
+    let listener = open_for_tests(FRAME);
+    let mut app = connect_for_tests(&listener);
     write(&mut app, &[7; FRAME]);
     write(&mut app, &[7; FRAME + 1]);
-    let mut helper = listener.accept().unwrap();
+    let mut helper = accept(&listener).unwrap();
     assert_eq!(read(&mut helper).unwrap().len(), FRAME);
     assert_eq!(
         read(&mut helper).unwrap_err().kind(),
@@ -106,8 +107,7 @@ fn a_message_longer_than_the_connection_takes_is_not_taken() {
 #[test]
 fn the_helper_is_told_the_user_the_app_runs_as() {
     let (_listener, helper, _app) = pair(b"1");
-    // SAFETY: the call takes nothing and only reads.
-    assert_eq!(helper.peer_user().unwrap(), unsafe { geteuid() });
+    assert_eq!(peer(&helper), nix::unistd::geteuid().as_raw());
 }
 
 #[test]
@@ -126,21 +126,22 @@ fn a_writing_after_the_end_is_not_done() {
     drop(app);
     assert_eq!(read(&mut helper).unwrap(), b"first");
     assert_eq!(read(&mut helper).unwrap_err().kind(), ErrorKind::BrokenPipe);
-    helper.start_write(b"late").unwrap();
-    assert!(matches!(helper.wait(), TransportEvent::WriteDone(Err(_))));
+    start_write(&mut helper, b"late");
+    assert!(matches!(
+        wait(&mut helper),
+        TransportEvent::WriteDone(Err(_))
+    ));
 }
 
 #[test]
 fn every_connection_that_waits_is_accepted() {
-    let listener = Listener::for_tests(FRAME).unwrap();
-    let mut apps: Vec<_> = (0..20_u8)
-        .map(|_| listener.connect_for_tests().unwrap())
-        .collect();
+    let listener = open_for_tests(FRAME);
+    let mut apps: Vec<_> = (0..20_u8).map(|_| connect_for_tests(&listener)).collect();
     for (app, index) in apps.iter_mut().zip(0_u8..) {
         write(app, &[index]);
     }
     let mut seen: Vec<_> = (0..20)
-        .map(|_| read(&mut listener.accept().unwrap()).unwrap())
+        .map(|_| read(&mut accept(&listener).unwrap()).unwrap())
         .collect();
     seen.sort();
     assert_eq!(
@@ -152,26 +153,26 @@ fn every_connection_that_waits_is_accepted() {
 #[test]
 #[should_panic(expected = "the name holds no NUL")]
 fn a_connection_to_a_name_that_holds_a_nul_is_not_made() {
-    let _ = Transport::connect("na\0me", FRAME);
+    let _ = connect("na\0me", FRAME);
 }
 
 #[test]
 #[should_panic(expected = "the name holds no NUL")]
 fn a_connection_point_of_a_name_that_holds_a_nul_is_not_opened() {
-    let _ = Listener::open("na\0me", FRAME);
+    let _ = open("na\0me", FRAME);
 }
 
 #[test]
 fn a_connection_to_a_name_that_is_not_registered_ends() {
-    let mut app = Transport::connect(NOT_REGISTERED, FRAME).unwrap();
+    let mut app = connect(NOT_REGISTERED, FRAME);
     assert_eq!(read(&mut app).unwrap_err().kind(), ErrorKind::BrokenPipe);
 }
 
 #[test]
 fn a_connection_point_whose_name_is_not_registered_takes_no_connections() {
-    let listener = Listener::open(NOT_REGISTERED, FRAME).unwrap();
+    let listener = open(NOT_REGISTERED, FRAME);
     assert_eq!(
-        listener.accept().err().unwrap().kind(),
+        accept(&listener).err().unwrap().kind(),
         ErrorKind::ConnectionAborted
     );
 }
