@@ -41,6 +41,7 @@
 | 묶음 | crate | `lib.rs` | 연결 관리, 프로토콜 관리, 서비스 관리 |
 | 헤더 | 모듈 | `mod.rs` | 헤더의 총괄 구현체 |
 | 세부 기능 | 모듈 파일 | 없음 | 총괄 구현체가 쓰는 기능 |
+| OS별 세부 기능 | 디렉토리 | `mod.rs` | OS마다 구현이 다른 세부 기능의 묶음 |
 
 | 묶음 | 다루는 대상 |
 |---|---|
@@ -52,6 +53,13 @@
   - 적용 대상: 서비스 관리, 헤더, 로그 관리, UI, UI의 세 기능
   - 서비스 관리의 총괄 구현체: 메인 서비스
 - 세부 기능: 헤더 디렉토리 안 모듈 파일로 추가
+- OS별 세부 기능: 쓰는 모듈 아래 디렉토리로 추가
+  - 묶음 형태: Rust trait
+  - 구현 대상: 그 세부 기능을 쓰는 타입
+  - OS별 구현: `macos`·`windows` 디렉토리 아래 같은 이름의 모듈 파일
+- OS별 세부 기능을 쓰는 쪽의 처리 흐름: 두 OS 한 벌
+  - 제품 코드의 함수·타입·use의 OS 분기: OS별 세부 기능 디렉토리의 `mod.rs` 한정
+  - 한쪽 OS에서 할 일이 없는 세부 기능: 내용 없는 구현
 - 기능 사이 참조: 없음
   - 의존이 필요해지는 경우: 사용자 검토 요청
 - 기능의 실행: 기능마다 전용 스레드와 작업 큐
@@ -73,15 +81,17 @@
 Helper   main 진입 (system/helper)
            내부 오류 처리 등록
            메인 서비스 생성 (system/service)
-           OS 서비스 실행 (common/os-api)
-             중복 실행 확인 (macOS)
+           서비스 실행 (system/service)
+             서비스 진입
              중지 알림 연결
+             상태 보고: 시작 중
              메인 서비스 준비
                기능 생성과 준비
                기능별 스레드 실행
-             기동 완료 알림 (Windows)
+             상태 보고: 실행 중
              메인 루프
              기능 중지
+             상태 보고: 중지
          main 종료
 
 앱       main 진입 (user/app의 Swift·C#)
@@ -97,7 +107,10 @@ Helper   main 진입 (system/helper)
 ```
 
 - 진입점: 메인 서비스 생성과 종료 한정
-  - Helper 진입점: 내부 오류 처리 등록, 메인 서비스를 OS 서비스로 실행
+  - Helper 진입점: 내부 오류 처리 등록, 메인 서비스의 서비스 실행 호출
+- Helper의 서비스 실행: 메인 서비스 담당
+  - OS별 세부 기능: 서비스 진입, 중지 알림 연결, 상태 보고, 재시작용 프로세스 종료
+- Helper 내부 오류 처리: 메인 서비스의 서비스 재시작 호출
 - 메인 서비스: 기능 생성과 실행, 기능 사이 메시지 전달, 서비스 시작과 종료의 경계
 - 메인 루프: 메시지가 들어오면 전달, 그 밖에는 대기
 - 앱 진입점의 Rust 통로: 메인 서비스 시작·종료 호출, UI와 메인 서비스 사이의 통로
@@ -166,18 +179,22 @@ Helper   main 진입 (system/helper)
 - 프로토콜 구조: `common/base`의 `protocol`
 - 프로토콜 구현체: 두 영역의 `protocol` crate
   - 영역별 역할: 클라이언트 또는 서버
-- OS API: 두 OS 모듈에 같은 이름과 같은 함수 선언
-  - 쓰는 쪽: OS 구분 없이 호출
-- 채널의 OS별 기술: OS API의 `transport` 모듈
+- OS API: OS 제공 unsafe API의 safe 노출 한정
+  - 함수 단위: OS 호출 하나 또는 등록·해제 한 쌍
+  - 두 OS 모듈의 구성: OS별 API에 따라 다름
+  - 쓰는 쪽: OS별 세부 기능의 OS별 구현
+  - unsafe 없는 OS 사용: OS API 미경유
+- 채널의 OS별 기술: 공용 I/O의 `transport`
   - macOS: XPC
   - Windows: named pipe
-- 공용 I/O: OS 의존 부분 없음
-  - 내용: I/O 이벤트 루프, 송신 대기열, 백프레셔
+- 공용 I/O: I/O 이벤트 루프, 송신 대기열, 백프레셔
+  - OS 의존 부분: `transport` 한정
 
 # 7. 디렉토리 구조
 - 번호: `docs/FEATURES.md`의 헤더 번호
 - 헤더 아래 들여 쓴 이름: `docs/FEATURES.md`의 기능 항목
   - 자리: 해당 헤더의 총괄 구현체
+- `OS별 세부 기능:` 줄: 2절의 OS별 세부 기능 디렉토리
 
 ```
 Cargo.toml                       Rust workspace
@@ -191,12 +208,15 @@ system/                          시스템 영역 (Helper 서비스)
   service/                       서비스 관리
     src/
       lib.rs                     메인 서비스: VPN Helper 서비스
+      lifecycle/                 OS별 세부 기능: 서비스 실행과 재시작
       operation_state/mod.rs     4. Helper 운영 상태 관리
                                    운영 상태 확인 기능
                                    운영 상태 저장 기능
+        record_storage/          OS별 세부 기능: 운영 상태 기록 보관
       update/mod.rs              6. 업데이트 관리
                                    업데이트 준비 기능
                                    업데이트 설치 기능
+        installer/               OS별 세부 기능: 업데이트 보관과 설치
   connection/                    연결 관리
     src/
       lib.rs
@@ -207,6 +227,7 @@ system/                          시스템 영역 (Helper 서비스)
                                    VPN 터널 설정 기능
                                    예외 경로 관리 기능
                                    네트워크 상태 관리 기능
+        configuration/           OS별 세부 기능: 네트워크 설정과 감시
   protocol/                      프로토콜 관리
     src/
       lib.rs
@@ -222,7 +243,11 @@ system/                          시스템 영역 (Helper 서비스)
                                    Helper 로그 기록 기능
                                    시스템 로그 기록 기능
                                    로그 보관 기능
+      destination/               OS별 세부 기능: 로그 기록 위치
   openconnect/                   OpenConnect 바인딩
+    src/
+      tunnel_device/             OS별 세부 기능: 터널 장치
+      command_channel/           OS별 세부 기능: 세션 명령 전달
 
 user/                            사용자 영역 (앱)
   app/                           진입점
@@ -266,6 +291,7 @@ user/                            사용자 영역 (앱)
                                    앱 로그 기록 기능
                                    시스템 로그 기록 기능
                                    로그 보관 기능
+      destination/               OS별 세부 기능: 로그 기록 위치
   ui/                            5. UI
     macos/
       AppUI.swift                UI
@@ -295,9 +321,11 @@ common/                          공용
       validation/mod.rs          유효성 검사
       protocol/mod.rs            통신 메시지 구조
       log/mod.rs                 로그 폴더 구조
+        storage/                 OS별 세부 기능: 로그 파일 보관
   io/                            공용 I/O
     src/
       lib.rs                     I/O 이벤트 처리
+      transport/                 OS별 세부 기능: 채널 연결 수단
   os-api/                        OS API
     src/
       lib.rs
