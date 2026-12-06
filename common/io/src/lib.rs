@@ -46,8 +46,8 @@ impl Listener {
 }
 
 /// One connection between an app and the Helper, over which whole messages go both ways. Sending
-/// does not wait: what is sent waits in the connection until it is written. Dropping the
-/// connection closes it once what was sent is written and passed to the other end.
+/// does not wait: what is sent waits in the connection until it is written. Closing or dropping
+/// the connection closes it once what was sent is written and passed to the other end.
 pub struct Connection {
     state: Arc<ConnectionState>,
     waker: <IoLoop as Transport>::Waker,
@@ -68,7 +68,7 @@ struct SendQueue {
     /// The frames to write, oldest first.
     pending: VecDeque<Vec<u8>>,
     write_pending: bool,
-    dropped: bool,
+    closed: bool,
     ended: bool,
 }
 
@@ -123,7 +123,7 @@ impl Connection {
             send_queue: Mutex::new(SendQueue {
                 pending: VecDeque::new(),
                 write_pending: false,
-                dropped: false,
+                closed: false,
                 ended: false,
             }),
             drained: Condvar::new(),
@@ -155,14 +155,14 @@ impl Connection {
     ///
     /// # Errors
     ///
-    /// Returns the error when the connection has ended.
+    /// Returns the error when the connection has ended or was closed.
     ///
     /// # Panics
     ///
     /// Panics if the message is 4 GiB or longer, or a thread panicked with the send queue.
     pub fn send(&self, message: &[u8]) -> io::Result<()> {
         let mut send_queue = self.state.send_queue();
-        if send_queue.ended {
+        if send_queue.ended || send_queue.closed {
             return Err(io::ErrorKind::BrokenPipe.into());
         }
         send_queue.pending.push_back(frame(message));
@@ -249,13 +249,22 @@ impl Connection {
             }
         }
     }
+
+    /// Closes the connection once what was sent is written and passed to the other end. The other
+    /// end's `receive` then ends, and so does the one here.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a thread panicked with the send queue.
+    pub fn close(&self) {
+        self.state.send_queue().closed = true;
+        IoLoop::wake(&self.waker);
+    }
 }
 
 impl Drop for Connection {
-    /// Has the I/O loop end once what was sent is written and passed to the other end.
     fn drop(&mut self) {
-        self.state.send_queue().dropped = true;
-        IoLoop::wake(&self.waker);
+        self.close();
     }
 }
 
@@ -268,7 +277,7 @@ impl ConnectionState {
 }
 
 impl IoLoop {
-    /// Reads and writes until the connection ends or fails, or until it is dropped and everything
+    /// Reads and writes until the connection ends or fails, or until it is closed and everything
     /// sent is written; then lets those waiting know.
     fn run_loop(mut self) {
         let result = self.event_loop();
@@ -296,7 +305,7 @@ impl IoLoop {
         Self::close(self.transport);
     }
 
-    /// Ok when the connection was dropped with everything sent written; the end or the error of
+    /// Ok when the connection was closed with everything sent written; the end or the error of
     /// the transport otherwise.
     fn event_loop(&mut self) -> io::Result<()> {
         let mut write_pending = false;
@@ -311,7 +320,7 @@ impl IoLoop {
                         Self::start_write(&mut self.transport, &bytes)?;
                         write_pending = true;
                     }
-                    None if send_queue.dropped => return Ok(()),
+                    None if send_queue.closed => return Ok(()),
                     None => {}
                 }
             }

@@ -60,6 +60,21 @@ fn what_was_sent_arrives_before_the_end_when_the_sender_is_dropped() {
 }
 
 #[test]
+fn a_closed_connection_ends_at_both_ends_after_what_was_sent() {
+    let (_listener, helper, app) = pair(b"first", MAX);
+    app.send(b"last").unwrap();
+    app.close();
+    assert_eq!(
+        app.send(b"late").unwrap_err().kind(),
+        io::ErrorKind::BrokenPipe
+    );
+    assert_eq!(helper.receive().unwrap().unwrap(), b"first");
+    assert_eq!(helper.receive().unwrap().unwrap(), b"last");
+    assert_eq!(helper.receive().unwrap(), None);
+    assert_eq!(app.receive().unwrap(), None);
+}
+
+#[test]
 fn a_connection_whose_other_end_ended_takes_no_more_messages() {
     let (_listener, helper, app) = pair(b"first", MAX);
     drop(app);
