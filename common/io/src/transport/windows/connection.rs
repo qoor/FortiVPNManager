@@ -1,7 +1,7 @@
 use std::io;
 use std::mem;
 use std::os::windows::io::{AsHandle, OwnedHandle};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use fvm_common_os_api::pipe::{Event, Overlapped, flush_file_buffers, wait_for_multiple_objects};
 use interprocess::os::windows::named_pipe::{DuplexPipeStream, pipe_mode};
@@ -20,7 +20,7 @@ pub struct Connection {
     /// The buffer the next reading takes, while no reading is in progress.
     spare: Vec<u8>,
     wakeup: Arc<Event>,
-    /// A copy of the pipe's handle that readings, writings and flushers use.
+    /// A copy of the pipe's handle that readings and writings use, and flushers while it is open.
     pipe: Arc<OwnedHandle>,
     /// The sign-in session of the program at the other end, when the system said.
     peer: Option<u32>,
@@ -142,12 +142,15 @@ pub(super) fn wake(waker: &Waker) {
 }
 
 pub(super) fn flusher(connection: &Connection) -> Flusher {
-    Flusher(Arc::clone(&connection.pipe))
+    Flusher(Arc::downgrade(&connection.pipe))
 }
 
-/// Waits until the other end has taken what was written before.
+/// Waits until the other end has taken what was written before. A connection that was closed has
+/// nothing to wait for.
 pub(super) fn flush(flusher: &Flusher) {
-    let _ = flush_file_buffers(flusher.0.as_handle());
+    if let Some(pipe) = flusher.0.upgrade() {
+        let _ = flush_file_buffers(pipe.as_handle());
+    }
 }
 
 pub(super) fn close(connection: Connection) {
@@ -172,8 +175,9 @@ pub(super) fn peer(connection: &Connection) -> io::Result<u32> {
 #[derive(Clone)]
 pub struct Waker(Arc<Event>);
 
-/// Waits, from another thread, until the other end of a connection has taken what was written.
-pub struct Flusher(Arc<OwnedHandle>);
+/// Waits, from another thread, until the other end of a connection has taken what was written. It
+/// does not keep the pipe open: closing the connection closes the pipe.
+pub struct Flusher(Weak<OwnedHandle>);
 
 #[cfg(test)]
 mod tests;
