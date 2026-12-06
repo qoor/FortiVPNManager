@@ -59,11 +59,21 @@ fn written(root: &Path) -> String {
 
 /// The line the log folder writes for a recorded line.
 fn line(time: u64, level: LogLevel, source: LogSource, session: u64, text: &str) -> String {
+    entry_line(time, level, source, Some(SessionId(session)), text)
+}
+
+fn entry_line(
+    time: u64,
+    level: LogLevel,
+    source: LogSource,
+    session: Option<SessionId>,
+    text: &str,
+) -> String {
     let entry = Entry {
         time,
         level,
         source,
-        session: Some(SessionId(session)),
+        session,
         text,
     };
     log::line(&entry, &log::system_zone()) + "\n"
@@ -93,8 +103,8 @@ fn fields(line: &LogLine) -> (u64, u64, u8, u8, &str) {
 fn a_line_of_the_app_is_written_as_an_app_line_of_its_session() {
     let root = TestFolder::new("app");
     let mut log = Recorder::new(root.to_path_buf());
-    log.app(TIME, SessionId(7), LogLevel::Info, "a");
-    log.app(TIME, SessionId(7), LogLevel::Error, "b");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Info, "a");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Error, "b");
     assert_eq!(
         written(&root),
         line(TIME, LogLevel::Info, LogSource::App, 7, "a")
@@ -103,10 +113,23 @@ fn a_line_of_the_app_is_written_as_an_app_line_of_its_session() {
 }
 
 #[test]
+fn a_line_of_the_app_about_no_session_goes_to_the_log_folder_alone() {
+    let root = TestFolder::new("no-session");
+    let mut log = Recorder::new(root.to_path_buf());
+    let lines = log.subscribe();
+    log.app(TIME, None, LogLevel::Error, "a");
+    assert_eq!(
+        written(&root),
+        entry_line(TIME, LogLevel::Error, LogSource::App, None, "a")
+    );
+    assert!(matches!(lines.try_recv(), Err(TryRecvError::Empty)));
+}
+
+#[test]
 fn a_line_of_the_helper_is_written_as_it_was_sent() {
     let root = TestFolder::new("helper");
     let mut log = Recorder::new(root.to_path_buf());
-    log.app(TIME, SessionId(7), LogLevel::Info, "a");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Info, "a");
     log.record(sent(TIME, 7, LogSource::Vpn, LogLevel::Error, "b"));
     log.record(sent(TIME + 1, 8, LogSource::Helper, LogLevel::Info, "c"));
     assert_eq!(
@@ -136,7 +159,7 @@ fn a_log_file_is_for_its_owner_alone() {
 
     let root = TestFolder::new("private");
     let mut log = Recorder::new(root.to_path_buf());
-    log.app(TIME, SessionId(7), LogLevel::Info, "a");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Info, "a");
     let mode = fs::metadata(file(&root)).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 }
@@ -153,9 +176,9 @@ fn the_days_kept_too_long_are_deleted_from_the_log_folder() {
 fn the_subscriber_gets_the_lines_recorded_after_it_asked() {
     let root = TestFolder::new("subscriber");
     let mut log = Recorder::new(root.to_path_buf());
-    log.app(TIME, SessionId(7), LogLevel::Info, "before");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Info, "before");
     let lines = log.subscribe();
-    log.app(TIME, SessionId(7), LogLevel::Error, "a");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Error, "a");
     log.record(sent(TIME + 1, 8, LogSource::Vpn, LogLevel::Info, "b"));
     assert_eq!(fields(&lines.try_recv().unwrap()), (TIME, 7, 3, 2, "a"));
     assert_eq!(fields(&lines.try_recv().unwrap()), (TIME + 1, 8, 1, 1, "b"));
@@ -168,7 +191,7 @@ fn a_new_subscriber_takes_the_place_of_the_one_before() {
     let mut log = Recorder::new(root.to_path_buf());
     let first = log.subscribe();
     let second = log.subscribe();
-    log.app(TIME, SessionId(7), LogLevel::Info, "a");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Info, "a");
     assert!(matches!(first.try_recv(), Err(TryRecvError::Disconnected)));
     assert_eq!(fields(&second.try_recv().unwrap()), (TIME, 7, 3, 1, "a"));
 }
@@ -178,8 +201,8 @@ fn a_subscriber_that_is_gone_does_not_stop_the_recording() {
     let root = TestFolder::new("gone");
     let mut log = Recorder::new(root.to_path_buf());
     drop(log.subscribe());
-    log.app(TIME, SessionId(7), LogLevel::Info, "a");
-    log.app(TIME, SessionId(7), LogLevel::Info, "b");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Info, "a");
+    log.app(TIME, Some(SessionId(7)), LogLevel::Info, "b");
     assert_eq!(
         written(&root),
         line(TIME, LogLevel::Info, LogSource::App, 7, "a")
