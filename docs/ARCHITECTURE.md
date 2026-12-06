@@ -284,6 +284,7 @@ user/                            사용자 영역 (앱)
                                    Helper 전파 채널 관리 기능
                                    Helper 로그 채널 관리 기능
                                    Helper 서비스 관리 기능
+        helper_service/          OS별 세부 기능: Helper 서비스 기동
       service/mod.rs             메인 서비스 메시지
   log/                           8. 로그 관리
     src/
