@@ -60,12 +60,13 @@ impl LogManager {
         ready(&mut recorder()).record(line);
     }
 
-    /// Records a line the app writes about a session.
+    /// Records a line the app writes, about a session or about none. A line about no session goes
+    /// to the log folder alone.
     ///
     /// # Panics
     ///
     /// Panics if the logs were not made ready, or a thread panicked while it recorded.
-    pub fn record_app(session: SessionId, level: LogLevel, text: &str) {
+    pub fn record_app(session: Option<SessionId>, level: LogLevel, text: &str) {
         ready(&mut recorder()).app(now(), session, level, text);
     }
 
@@ -125,7 +126,18 @@ impl Recorder {
         }
     }
 
-    fn app(&mut self, time: u64, session: SessionId, level: LogLevel, text: &str) {
+    fn app(&mut self, time: u64, session: Option<SessionId>, level: LogLevel, text: &str) {
+        let Some(session) = session else {
+            let entry = Entry {
+                time,
+                level,
+                source: LogSource::App,
+                session: None,
+                text,
+            };
+            let _ = self.folder.append(&entry, &log::system_zone());
+            return;
+        };
         self.record(LogLine {
             time,
             session,
