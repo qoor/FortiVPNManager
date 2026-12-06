@@ -121,6 +121,9 @@ paths:
   - 실측
 - 상대가 이미 닫은 pipe의 읽기: 시작 단계에서 실패
   - 실측
+- handle 복사본이 남은 pipe의 닫기: 상대의 연결 끝 미수신
+  - 실측: 복사본을 쥔 연결의 닫기 시험 정지
+  - 실측: 복사본 미유지 후 같은 시험 통과
 - byte 모드의 0바이트 쓰기: 상대의 대기 중인 읽기 미종료
   - ReadFile 문서: pipe의 TRUE + 0바이트는 상대의 0바이트 쓰기
   - 실측
@@ -207,6 +210,8 @@ paths:
 - launchd 작업 종료: 같은 프로세스 그룹의 남은 프로세스도 종료
   - 해제 설정: AbandonProcessGroup
   - 근거: launchd.plist 문서, 실측 없음
+- 번들 밖 launchd plist의 상태 조회(SMAppService statusForLegacyURL): 없는 파일은 NotRegistered
+  - 실측: macOS 27.2.1
 
 # Windows 서비스·설치
 - 서비스 시작 기한: 서비스 프로세스의 서비스 관리자 연결 기본 30초
@@ -221,6 +226,8 @@ paths:
   - 이후 "실행 중" 보고: 정상 반영
 - 제어를 받지 않는 "시작 중" 서비스의 중지 요청: 오류 1052로 거절
   - 실측
+- 서비스 상태 변경 알림(NotifyServiceStatusChange): 요청한 상태에 이미 있는 서비스는 즉시 알림
+  - 실측: Windows 10.0.26300, 실행 중인 RpcSs의 "실행 중" 알림 요청
 - "종료 전" 통지를 받는 서비스: "종료" 통지 미수신
   - 근거: Microsoft HandlerEx 문서
 - Helper가 실행한 설치 프로그램: 시스템 계정 실행
