@@ -2,6 +2,9 @@
 /// Windows.
 pub const HELPER_CONNECTION_NAME: &str = "com.qoor.FortiVPNManager.Helper";
 
+/// The name of the Helper's service on Windows, which the installer registers.
+pub const HELPER_SERVICE_NAME: &str = "FortiVPNManagerHelper";
+
 /// The longest message a connection between an app and the Helper takes, in bytes.
 pub const MAX_MESSAGE_BYTES: usize = 1 << 20;
 

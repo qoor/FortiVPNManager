@@ -33,6 +33,7 @@ fvm-system-log = { path = "system/log" }
 fvm-system-openconnect = { path = "system/openconnect" }
 fvm-system-protocol = { path = "system/protocol" }
 fvm-system-service = { path = "system/service" }
+fvm-user-log = { path = "user/log" }
 fvm-user-protocol = { path = "user/protocol" }
 interprocess = "2.4"
 jiff = { version = "0.2.41", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }

@@ -5,6 +5,12 @@ publish.workspace = true
 
 [dependencies]
 fvm-common-base.workspace = true
+fvm-common-io.workspace = true
+fvm-common-os-api.workspace = true
+fvm-user-log.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Services"] }
 
 [lints]
 workspace = true

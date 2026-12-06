@@ -1,3 +1,4 @@
+use std::io;
 use std::sync::mpsc::Sender;
 
 use fvm_common_base::protocol::{
@@ -121,7 +122,41 @@ pub struct SettingChange;
 pub struct Secret;
 
 /// Why the Helper could not be started or reached, and at which step.
-pub struct HelperStartFailure;
+pub enum HelperStartFailure {
+    /// The Helper's service could not be made to run.
+    Service(HelperServiceFailure),
+    /// The connection to the Helper could not be made.
+    Connection(io::Error),
+    /// The negotiation with the Helper failed.
+    Negotiation(NegotiationFailure),
+    /// The Helper told it was stopping, and the connection to it closed.
+    HelperStopped,
+}
+
+/// Why the Helper's service could not be made to run.
+#[derive(Debug, PartialEq, Eq)]
+pub enum HelperServiceFailure {
+    NotInstalled,
+    /// The service is turned off.
+    Disabled,
+    /// The user may not start the service.
+    NoPermission,
+    /// The service stopped after it was asked to start.
+    StoppedWhileStarting,
+    /// The OS refused with the error of this code.
+    Os(i32),
+}
+
+/// Why the negotiation with the Helper failed.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NegotiationFailure {
+    /// The connection ended without an answer.
+    Closed,
+    /// The answer cannot be read.
+    Unreadable,
+    /// The answer's protocol version, which the app does not speak.
+    Version(u32),
+}
 
 /// The user name and the password to connect with.
 pub struct VpnAccount;
