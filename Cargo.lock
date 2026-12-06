@@ -222,6 +222,10 @@ name = "fvm-user-protocol"
 version = "0.0.0"
 dependencies = [
  "fvm-common-base",
+ "fvm-common-io",
+ "fvm-common-os-api",
+ "fvm-user-log",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

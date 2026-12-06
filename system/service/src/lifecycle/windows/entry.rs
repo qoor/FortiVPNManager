@@ -1,10 +1,8 @@
 use std::io;
 use std::sync::Mutex;
 
+use fvm_common_base::constants::HELPER_SERVICE_NAME;
 use windows_service::service_dispatcher;
-
-/// The service's name, which the installer registers.
-pub(super) const SERVICE_NAME: &str = "FortiVPNManagerHelper";
 
 type Serve = Box<dyn FnOnce() + Send>;
 
@@ -16,7 +14,7 @@ static SERVICE_WORK: Mutex<Option<Serve>> = Mutex::new(None);
 /// own, and this returns once it has returned.
 pub(super) fn enter_service(serve: impl FnOnce() + Send + 'static) -> io::Result<()> {
     *SERVICE_WORK.lock().expect("no thread panicked with it") = Some(Box::new(serve));
-    service_dispatcher::start(SERVICE_NAME, service_main).map_err(|error| match error {
+    service_dispatcher::start(HELPER_SERVICE_NAME, service_main).map_err(|error| match error {
         windows_service::Error::Winapi(error) => error,
         error => io::Error::other(error),
     })

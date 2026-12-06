@@ -23,7 +23,7 @@ impl fmt::Display for SessionId {
 
 /// The kinds of request, each with the number it has in a message. An answer has the kind of the
 /// request it answers.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum RequestKind {
     Connect = 1,
