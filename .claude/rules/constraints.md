@@ -264,6 +264,9 @@ paths:
   - ACLOCAL_PATH: 없으면 pkg.m4(/ucrt64/share/aclocal) 미발견, autoconf 실패
   - COMSPEC: 없으면 Windows용 도구(windres 등)의 하위 명령 실행 실패
 - mingw-w64 최신 헤더: sec_api/stdlib_s.h 없음, stdlib.h로 통합
+- ftpmirror.gnu.org: 요청마다 다른 GNU 미러로 넘김
+  - 인증서가 호스트 이름과 맞지 않는 미러 존재
+  - 실측: 2026-12-08 CI Rust(Windows), mirror.keystealth.org, curl 오류 60
 
 # GitHub
 - releases/latest: 초안 릴리스 미포함
