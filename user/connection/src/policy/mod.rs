@@ -1,8 +1,9 @@
-use fvm_user_protocol::service::{ServiceClient, Settings};
+use fvm_user_protocol::service::ServiceClient;
+use fvm_user_protocol::ui::Settings;
 
 /// One piece of work for the connection policy manager.
 pub enum PolicyWork {
-    SettingsChanged(Settings),
+    SettingsChanged(Box<Settings>),
     /// Something the OS told of.
     Os(OsEvent),
     Stop,

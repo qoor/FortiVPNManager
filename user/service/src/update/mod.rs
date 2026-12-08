@@ -1,5 +1,6 @@
 use fvm_common_base::protocol::{AppResponse, RequestKind};
-use fvm_user_protocol::service::{AppState, ServiceClient, UpdateAction};
+use fvm_user_protocol::service::{AppState, ServiceClient};
+use fvm_user_protocol::ui::UpdateAction;
 
 /// One piece of work for the update manager.
 pub enum UpdateWork {

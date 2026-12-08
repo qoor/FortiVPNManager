@@ -304,6 +304,8 @@
 - 실행마다 첫 줄에 OpenConnect 라이브러리 버전
 - [모두 복사]: 로그 파일과 같은 형식, [지우기]: 화면만 비움
 - 로그인 시 열기: 설치 후 첫 실행 때 한 번 켜기, 이후 사용자 선택 유지
+  - Windows 시작 앱 설정에서 끈 상태: 끔으로 표시
+  - Windows 앱에서 켜기: 시작 앱 설정의 끈 상태 해제
 
 ## 3.7 VPN 실행
 - 서버가 비밀번호·OTP를 다시 물으면 즉시 종료(서버 거부)
@@ -425,12 +427,24 @@
 
 ## 4.4 config.yaml
 - 두 OS 공용 형식, 앱이 쓰는 설명 주석도 두 OS 동일
+- macOS 위치: ~/.config/FortiVPNManager
+- Windows 위치: %APPDATA%\FortiVPNManager
+- Windows 이전 위치: %USERPROFILE%\.config\FortiVPNManager
+  - 이전 위치의 config.yaml: 앱 시작 때 새 위치로 이동
+    - 조건: 새 위치에 config.yaml 없음
+  - 이전 위치에 config.yaml이 있던 시작: 기존 설정 자동 가져오기 없음
+  - 이동 실패: 기본값으로 시작
+    - 실패 이유: 앱 로그 기록
+  - 이동 실패한 파일: 다음 시작 때 다시 이동
+    - 새 위치에 config.yaml이 생긴 뒤: 다시 이동 없음
 - 엄격한 읽기: 오류 하나를 위치와 함께 보고, 마지막 정상 설정 유지, 연결 차단
 - 알 수 없는 키, 잘못되거나 중복된 인증서 값, 중복된 예외 규칙 항목: 경고 후 무시
 - 적지 않은 키와 파일 없음: 기본값, symlink는 따라감
 - 더 새로운 schema_version: 거부, 그 파일 덮어쓰기 금지
 - 앱의 쓰기: 최신 파일에 바뀐 값만 반영, 원자적 쓰기, symlink 유지, 사용자가 단 주석은 유지되지 않음
-- 이전 버전의 vpn.client·vpn.trusted_certs·vpn.realm: 알 수 없는 키로 경고 후 무시, 앱의 다음 쓰기 때 삭제
+- 이전 버전의 키: 알 수 없는 키로 경고 후 무시
+  - 대상: vpn.client, vpn.trusted_certs, vpn.realm, otp.google_client_id, connection.reconnect_after_sleep
+  - 앱의 다음 쓰기 때 삭제
 - DTLS: 기본 끔, config.yaml로만 켬, 다음 연결부터 적용
 - 서버 인증서 값: pin-sha256 목록 하나, 학습한 값 자동 추가(최대 4개), 서버 주소·port 변경 시 초기화
 - 예외 규칙 목록: 설정창과 config.yaml로만 지정

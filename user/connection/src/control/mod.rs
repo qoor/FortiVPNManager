@@ -1,8 +1,9 @@
 use fvm_common_base::protocol::{AppResponse, RequestKind, VpnStateChange};
 use fvm_user_protocol::service::{
-    AccountState, AppState, ConnectionAction, HelperStartFailure, IdleState, Otp, OtpFailure,
-    ScheduleState, ServiceClient, Settings, SleepState, VpnAccount,
+    AccountState, AppState, HelperStartFailure, IdleState, Otp, OtpFailure, ScheduleState,
+    ServiceClient, SleepState, VpnAccount,
 };
+use fvm_user_protocol::ui::{ConnectionAction, Settings};
 
 /// One piece of work for the VPN connection controller.
 pub enum ControlWork {
@@ -28,7 +29,7 @@ pub enum ControlWork {
     ScheduleStateChanged(ScheduleState),
     IdleStateChanged(IdleState),
     SleepStateChanged(SleepState),
-    SettingsChanged(Settings),
+    SettingsChanged(Box<Settings>),
     AppStateLoaded(AppState),
     Stop,
 }

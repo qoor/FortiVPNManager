@@ -5,7 +5,17 @@ publish.workspace = true
 
 [dependencies]
 fvm-common-base.workspace = true
+fvm-user-log.workspace = true
 fvm-user-protocol.workspace = true
+notify.workspace = true
+saphyr-parser.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+fvm-common-os-api.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
 
 [lints]
 workspace = true

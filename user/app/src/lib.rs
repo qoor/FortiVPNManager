@@ -1,4 +1,4 @@
-use fvm_user_protocol::service::UserAction;
+use fvm_user_protocol::ui::UserAction;
 
 /// Starts the app's main service. The app's entry calls it once, before the UI runs.
 pub fn start() {

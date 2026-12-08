@@ -257,3 +257,91 @@ fn an_otp_is_not_empty_and_holds_no_control_character() {
         );
     }
 }
+
+#[test]
+fn a_host_problem_names_its_kind() {
+    assert_eq!(host_problem("vpn.example.com"), None);
+    assert_eq!(host_problem("203.0.113.10"), None);
+    assert_eq!(host_problem(""), Some(HostProblem::Empty));
+    assert_eq!(
+        host_problem(&format!("{}.example", "a".repeat(63)).repeat(4)),
+        Some(HostProblem::TooLong)
+    );
+    for host in ["https://vpn.example.com", "vpn.example.com:443", "127.1"] {
+        assert_eq!(
+            host_problem(host),
+            Some(HostProblem::NotHostNameOrIpv4Address),
+            "{host}"
+        );
+    }
+}
+
+#[test]
+fn a_text_problem_names_its_kind() {
+    assert_eq!(text_problem("zoë kim"), None);
+    assert_eq!(text_problem(""), Some(TextProblem::Empty));
+    assert_eq!(text_problem("al\nice"), Some(TextProblem::ControlCharacter));
+}
+
+#[test]
+fn a_list_check_names_every_entry_that_breaks_a_rule() {
+    let refusal = |index, problem| RuleRefusal {
+        list: RuleList::Targets,
+        index,
+        problem,
+    };
+    assert_eq!(
+        check_list(
+            RuleList::Targets,
+            &networks(&["10.30.161.16", "127.0.0.1", "10.30.0.0/16", "10.0.0.0/7"]),
+        ),
+        [
+            refusal(1, RuleProblem::Unroutable),
+            refusal(2, RuleProblem::Overlapping),
+            refusal(3, RuleProblem::PrefixTooShort),
+        ]
+    );
+    assert_eq!(
+        check_list(
+            RuleList::Targets,
+            &networks(&["10.1.2.3/16", "10.1.0.0/24"])
+        ),
+        [refusal(0, RuleProblem::HostBitsSet)]
+    );
+    assert_eq!(check_list(RuleList::Targets, &hosts(MAX_RULE_ENTRIES)), []);
+}
+
+#[test]
+fn entries_past_the_limit_are_not_checked() {
+    let mut entries = hosts(MAX_RULE_ENTRIES);
+    entries.extend(networks(&["127.0.0.1"]));
+    assert_eq!(
+        check_list(RuleList::Networks, &entries),
+        [RuleRefusal {
+            list: RuleList::Networks,
+            index: MAX_RULE_ENTRIES,
+            problem: RuleProblem::TooMany,
+        }]
+    );
+}
+
+#[test]
+fn a_list_with_more_entries_than_allowed_is_named_first() {
+    let mut entries = networks(&["127.0.0.1"]);
+    entries.extend(hosts(MAX_RULE_ENTRIES));
+    assert_eq!(
+        check_list(RuleList::Networks, &entries),
+        [
+            RuleRefusal {
+                list: RuleList::Networks,
+                index: MAX_RULE_ENTRIES,
+                problem: RuleProblem::TooMany,
+            },
+            RuleRefusal {
+                list: RuleList::Networks,
+                index: 0,
+                problem: RuleProblem::Unroutable,
+            },
+        ]
+    );
+}

@@ -5,6 +5,10 @@ use fvm_common_base::protocol::{
     AppRequest, AppResponse, ExceptionRouteStateChange, RequestKind, VpnStateChange,
 };
 
+use crate::ui::{
+    ExistingSettingsOutcome, Secret, SettingSaveFailure, Settings, SettingsProblem, UserAction,
+};
+
 /// One request to the main service, with everything it takes to act on it.
 pub enum ServiceMessage {
     /// The user did something in the UI.
@@ -51,15 +55,19 @@ pub enum ServiceMessage {
     /// The installation the connection was ended for was given up.
     InstallAbandoned,
     /// The settings were read or changed; it carries all of them.
-    SettingsChanged(Settings),
-    /// The settings file has a problem.
+    SettingsChanged(Box<Settings>),
+    /// What is wrong in the settings file changed.
     SettingsProblemFound(SettingsProblem),
+    /// A change of a setting was not saved.
+    SettingSaveFailed(SettingSaveFailure),
+    /// The VPN password was read from the settings of an existing VPN client.
+    VpnPasswordRead(Secret),
     /// Loading the settings of an existing VPN client ended.
     ExistingSettingsLoaded(ExistingSettingsOutcome),
     /// The app state that was kept from the last run.
     AppStateLoaded(AppState),
     /// A value of the app state is to be kept for the next run.
-    AppStateChanged(AppState),
+    AppStateChanged(AppStateValue),
     /// What the UI shows about updates changed.
     UpdateStateChanged(UpdateState),
     /// The time moved into or out of the schedule.
@@ -75,51 +83,6 @@ pub enum ServiceMessage {
     /// The app was asked to stop.
     StopRequested,
 }
-
-/// What the user did in the UI, sorted by the feature that acts on it.
-pub enum UserAction {
-    Connection(ConnectionAction),
-    Config(ConfigAction),
-    Auth(AuthAction),
-    Update(UpdateAction),
-}
-
-/// What the user did about the connection.
-pub enum ConnectionAction {
-    Connect,
-    Disconnect,
-    ReconnectNow,
-    Quit,
-}
-
-/// What the user did about the settings.
-pub enum ConfigAction {
-    Change(SettingChange),
-    LoadExisting,
-}
-
-/// What the user did about the accounts.
-pub enum AuthAction {
-    SaveVpnPassword(Secret),
-    SaveAppPassword(Secret),
-    LinkGoogleAccount,
-    UnlinkGoogleAccount,
-    TestGmail,
-}
-
-/// What the user did about updates.
-pub enum UpdateAction {
-    Check,
-    StartDownload,
-    CancelDownload,
-    StartInstall,
-}
-
-/// The setting the user changed and its new value.
-pub struct SettingChange;
-
-/// A value that is kept only in the secret store of the OS.
-pub struct Secret;
 
 /// Why the Helper could not be started or reached, and at which step.
 pub enum HelperStartFailure {
@@ -179,17 +142,24 @@ pub struct GmailTestOutcome;
 /// What the UI shows about the connection: state, times, tunnel address, stage and reason.
 pub struct ConnectionState;
 
-/// All the settings as they are now.
-pub struct Settings;
-
-/// What is wrong in the settings file and where.
-pub struct SettingsProblem;
-
-/// What was loaded from the settings of an existing VPN client, or why nothing was.
-pub struct ExistingSettingsOutcome;
-
 /// The values the app keeps from one run to the next.
-pub struct AppState;
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct AppState {
+    /// The version the user was last told of as new.
+    pub last_notified_version: Option<String>,
+    /// The version an installation was started for, until the next run worked out how it ended.
+    pub install_target_version: Option<String>,
+    /// Whether the VPN was connected when the installation started.
+    pub connected_before_update: bool,
+}
+
+/// One value of the app state, to be kept for the next run.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum AppStateValue {
+    LastNotifiedVersion(Option<String>),
+    InstallTargetVersion(Option<String>),
+    ConnectedBeforeUpdate(bool),
+}
 
 /// What the UI shows about updates: version, progress and failure.
 pub struct UpdateState;

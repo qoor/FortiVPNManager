@@ -59,8 +59,10 @@ impl VpnAppService {
         //
         // To the UI:
         // - What the UI shows about the connection, the settings, the accounts and updates, a
-        //   problem in the settings file, the result of a test or of a load, a change of the
-        //   exception routes' state, a notice, and that the app can quit.
+        //   problem in the settings file, a change of a setting that was not saved, the result of
+        //   a test or of a load, a change of the exception routes' state, a notice, and that the
+        //   app can quit.
+        // - Every message for the UI goes to it wrapped in an update for the UI.
         //
         // Between the features:
         // - A request for the Helper goes to the Helper link manager.
@@ -71,13 +73,15 @@ impl VpnAppService {
         //   exception rules to the config manager.
         // - A change of the VPN connection state the Helper told of, and whether the Helper is
         //   connected, go to the VPN connection controller. That the Helper is connected also
-        //   goes to the update manager.
+        //   goes to the update manager and the config manager.
         // - That the Helper could not be started goes to the VPN connection controller.
         // - The closing of the connection to the Helper also has the Helper link manager start
         //   the Helper and connect again.
         // - A need for the VPN account or for an OTP, and that the OTP is no longer needed, go to
         //   the auth manager. The account, the OTP and whether the accounts are ready go to the
         //   VPN connection controller.
+        // - The VPN password read from the settings of an existing VPN client goes to the auth
+        //   manager as a VPN password to save.
         // - The settings go to the VPN connection controller, the connection policy manager
         //   and the auth manager.
         // - The schedule, idleness and sleep go to the VPN connection controller.

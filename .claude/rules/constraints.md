@@ -206,6 +206,21 @@ paths:
   - 다른 값 형식 리소스(Thickness, double 등)의 같은 문제 여부 미확인
   - 대안: XAML Style·ThemeResource로 지정
 
+# 로그인 시 열기
+
+## Windows
+- 실측 환경: Windows 10.0.26300, 설정 › 앱 › 시작 프로그램
+- 시작 앱의 켬·끔 기록: 현재 사용자 Explorer\StartupApproved\Run 키의 앱 이름 값
+  - 공식 문서 없음
+- 값 형식: 12바이트 REG_BINARY
+- 설정 앱에서 켬: 첫 바이트 02, 나머지 0
+- 설정 앱에서 끔: 03 00 00 00과 끈 시각 FILETIME
+- 값 없음: 설정 앱 표시 켬
+  - 설정 앱을 다시 열어도 Windows의 값 재생성 없음
+- HKLM 같은 키의 값 06: 켬
+- 빌드 26200 설정 앱의 값 00·01: 외부 자료(DLEAPP) 한정
+  - 실측 없음
+
 # macOS 서비스·설치
 - launchd 작업 종료: 같은 프로세스 그룹의 남은 프로세스도 종료
   - 해제 설정: AbandonProcessGroup
