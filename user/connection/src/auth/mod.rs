@@ -1,4 +1,5 @@
-use fvm_user_protocol::service::{AuthAction, OtpNeed, Secret, ServiceClient, Settings};
+use fvm_user_protocol::service::{OtpNeed, ServiceClient};
+use fvm_user_protocol::ui::{AuthAction, Secret, Settings};
 
 /// One piece of work for the auth manager.
 pub enum AuthWork {
@@ -10,7 +11,7 @@ pub enum AuthWork {
     FetchOtp(OtpNeed),
     /// Give up the OTP that was asked for.
     CancelOtp,
-    SettingsChanged(Settings),
+    SettingsChanged(Box<Settings>),
     Stop,
 }
 

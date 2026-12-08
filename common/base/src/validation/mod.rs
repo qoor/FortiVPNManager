@@ -9,6 +9,22 @@ use crate::protocol::{
 const MAX_HOST_BYTES: usize = 253;
 const PIN_PREFIX: &str = "pin-sha256:";
 
+/// What is wrong with a gateway's host.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum HostProblem {
+    Empty,
+    /// It is longer than the 253 bytes DNS takes.
+    TooLong,
+    NotHostNameOrIpv4Address,
+}
+
+/// What is wrong with a text value such as a username, a password or an OTP.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TextProblem {
+    Empty,
+    ControlCharacter,
+}
+
 /// A value of a request about a VPN session that is not valid.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct InvalidValue {
@@ -33,16 +49,16 @@ pub fn check_session_settings(settings: &SessionSettings) -> Result<(), InvalidV
         problem,
     };
     if let Some(problem) = host_problem(&settings.host) {
-        return Err(invalid(RequestValue::Host, problem));
+        return Err(invalid(RequestValue::Host, host_problem_text(problem)));
     }
     if settings.port == 0 {
         return Err(invalid(RequestValue::Port, "is 0"));
     }
     if let Some(problem) = text_problem(&settings.username) {
-        return Err(invalid(RequestValue::Username, problem));
+        return Err(invalid(RequestValue::Username, text_problem_text(problem)));
     }
     if let Some(problem) = text_problem(&settings.password) {
-        return Err(invalid(RequestValue::Password, problem));
+        return Err(invalid(RequestValue::Password, text_problem_text(problem)));
     }
     if let Some(index) = settings
         .certificates
@@ -69,20 +85,32 @@ pub fn check_otp(otp: &str) -> Result<(), InvalidValue> {
         Some(problem) => Err(InvalidValue {
             value: RequestValue::Otp,
             index: None,
-            problem,
+            problem: text_problem_text(problem),
         }),
     }
 }
 
-fn host_problem(host: &str) -> Option<&'static str> {
+/// What is wrong with a gateway's host, if anything: it is to be a host name or an IPv4 address of
+/// at most 253 bytes.
+#[must_use]
+pub fn host_problem(host: &str) -> Option<HostProblem> {
     if host.is_empty() {
-        Some("is empty")
+        Some(HostProblem::Empty)
     } else if host.len() > MAX_HOST_BYTES {
-        Some("is longer than 253 bytes")
+        Some(HostProblem::TooLong)
     } else if host.parse::<Ipv4Addr>().is_err() && !is_host_name(host) {
-        Some("is not a host name or an IPv4 address")
+        Some(HostProblem::NotHostNameOrIpv4Address)
     } else {
         None
+    }
+}
+
+/// What is wrong with the host, in English, without the host.
+fn host_problem_text(problem: HostProblem) -> &'static str {
+    match problem {
+        HostProblem::Empty => "is empty",
+        HostProblem::TooLong => "is longer than 253 bytes",
+        HostProblem::NotHostNameOrIpv4Address => "is not a host name or an IPv4 address",
     }
 }
 
@@ -112,19 +140,31 @@ fn is_host_name(host: &str) -> bool {
     !decimal && !hex
 }
 
-fn text_problem(text: &str) -> Option<&'static str> {
+/// What is wrong with a text value, if anything: it is to be not empty and to hold no control
+/// character.
+#[must_use]
+pub fn text_problem(text: &str) -> Option<TextProblem> {
     if text.is_empty() {
-        Some("is empty")
+        Some(TextProblem::Empty)
     } else if text.chars().any(char::is_control) {
-        Some("holds a control character")
+        Some(TextProblem::ControlCharacter)
     } else {
         None
     }
 }
 
-/// `pin-sha256:` and the standard base64 of 32 bytes: 43 characters, the last of which carries 2
-/// unused zero bits, and one `=`.
-fn is_pin(text: &str) -> bool {
+/// What is wrong with the text, in English, without the text.
+fn text_problem_text(problem: TextProblem) -> &'static str {
+    match problem {
+        TextProblem::Empty => "is empty",
+        TextProblem::ControlCharacter => "holds a control character",
+    }
+}
+
+/// Whether `text` is a gateway certificate written as `pin-sha256:` and the standard base64 of 32
+/// bytes: 43 characters, the last of which carries 2 unused zero bits, and one `=`.
+#[must_use]
+pub fn is_pin(text: &str) -> bool {
     let Some(encoded) = text.strip_prefix(PIN_PREFIX) else {
         return false;
     };
@@ -154,13 +194,18 @@ fn base64_value(byte: u8) -> Option<u8> {
 ///
 /// # Errors
 ///
-/// Returns the first entry that breaks a rule, the networks' before the targets'.
+/// Returns a list with more than `MAX_RULE_ENTRIES` entries first, at the place of the first entry
+/// past the limit, and otherwise the first entry that breaks a rule; the networks' before the
+/// targets'.
 pub fn check_exception_rules(
     networks: &[Ipv4Network],
     targets: &[Ipv4Network],
 ) -> Result<(), RuleRefusal> {
-    check_list(RuleList::Networks, networks)?;
-    check_list(RuleList::Targets, targets)
+    let first = check_list(RuleList::Networks, networks)
+        .into_iter()
+        .next()
+        .or_else(|| check_list(RuleList::Targets, targets).into_iter().next());
+    first.map_or(Ok(()), Err)
 }
 
 /// What is wrong with one entry of the exception rules on its own, if anything.
@@ -178,27 +223,35 @@ pub fn entry_problem(entry: &Ipv4Network) -> Option<RuleProblem> {
     }
 }
 
-fn check_list(list: RuleList, entries: &[Ipv4Network]) -> Result<(), RuleRefusal> {
+/// Checks one list of the exception rules against what the rules allow, as
+/// `check_exception_rules` does.
+///
+/// Returns every entry that breaks a rule, empty when none does: first a list with more than
+/// `MAX_RULE_ENTRIES` entries, at the place of the first entry past the limit, then each of the
+/// first `MAX_RULE_ENTRIES` entries that breaks a rule on its own or shares addresses with an
+/// earlier entry that breaks none on its own, in the order of the list, with one problem for each.
+#[must_use]
+pub fn check_list(list: RuleList, entries: &[Ipv4Network]) -> Vec<RuleRefusal> {
     let refusal = |index, problem| RuleRefusal {
         list,
         index,
         problem,
     };
+    let mut refusals = Vec::new();
     if entries.len() > MAX_RULE_ENTRIES {
-        return Err(refusal(MAX_RULE_ENTRIES, RuleProblem::TooMany));
+        refusals.push(refusal(MAX_RULE_ENTRIES, RuleProblem::TooMany));
     }
-    for (index, entry) in entries.iter().enumerate() {
+    for (index, entry) in entries.iter().enumerate().take(MAX_RULE_ENTRIES) {
         if let Some(problem) = entry_problem(entry) {
-            return Err(refusal(index, problem));
-        }
-        if entries[..index]
+            refusals.push(refusal(index, problem));
+        } else if entries[..index]
             .iter()
-            .any(|earlier| earlier.overlaps(entry))
+            .any(|earlier| entry_problem(earlier).is_none() && earlier.overlaps(entry))
         {
-            return Err(refusal(index, RuleProblem::Overlapping));
+            refusals.push(refusal(index, RuleProblem::Overlapping));
         }
     }
-    Ok(())
+    refusals
 }
 
 #[cfg(test)]

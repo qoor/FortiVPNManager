@@ -88,7 +88,7 @@ git submodule update --init third_party/openconnect
 |---|---|
 | 설정 | `~/.config/FortiVPNManager/config.yaml` |
 | 비밀번호, Google 로그인 토큰 | 로그인 Keychain |
-| 앱 상태 (실패 횟수 등) | `~/Library/Application Support/FortiVPNManager/state.json` |
+| 앱 상태 (업데이트 진행 상태 등) | `~/Library/Application Support/FortiVPNManager/app_state.json` |
 | VPN 로그 | `~/Library/Logs/FortiVPNManager/vpn_backend.log` |
 
 ## Windows
@@ -129,9 +129,9 @@ git submodule update --init third_party/openconnect
 
 | 내용 | 위치 |
 |---|---|
-| 설정 | `%USERPROFILE%\.config\FortiVPNManager\config.yaml` |
+| 설정 | `%APPDATA%\FortiVPNManager\config.yaml` |
 | 비밀번호, Google 로그인 토큰 | Credential Manager |
-| 앱 상태 (실패 횟수 등) | `%LOCALAPPDATA%\FortiVPNManager\state.json` |
+| 앱 상태 (업데이트 진행 상태 등) | `%LOCALAPPDATA%\FortiVPNManager\app_state.json` |
 | VPN 로그 | `%LOCALAPPDATA%\FortiVPNManager\Logs\vpn_backend.log` |
 
 ## 구조

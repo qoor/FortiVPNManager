@@ -88,7 +88,7 @@ git submodule update --init third_party/openconnect
 |---|---|
 | Settings | `~/.config/FortiVPNManager/config.yaml` |
 | Passwords, Google sign-in tokens | Login Keychain |
-| App state (failure counts, etc.) | `~/Library/Application Support/FortiVPNManager/state.json` |
+| App state (update progress, etc.) | `~/Library/Application Support/FortiVPNManager/app_state.json` |
 | VPN log | `~/Library/Logs/FortiVPNManager/vpn_backend.log` |
 
 ## Windows
@@ -129,9 +129,9 @@ git submodule update --init third_party/openconnect
 
 | What | Where |
 |---|---|
-| Settings | `%USERPROFILE%\.config\FortiVPNManager\config.yaml` |
+| Settings | `%APPDATA%\FortiVPNManager\config.yaml` |
 | Passwords, Google sign-in tokens | Credential Manager |
-| App state (failure counts, etc.) | `%LOCALAPPDATA%\FortiVPNManager\state.json` |
+| App state (update progress, etc.) | `%LOCALAPPDATA%\FortiVPNManager\app_state.json` |
 | VPN log | `%LOCALAPPDATA%\FortiVPNManager\Logs\vpn_backend.log` |
 
 ## Architecture

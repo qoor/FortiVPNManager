@@ -46,7 +46,7 @@
 | 묶음 | 다루는 대상 |
 |---|---|
 | 연결 관리 | VPN 연결 |
-| 프로토콜 관리 | 앱과 Helper 사이 통신의 구현체, 메인 서비스 메시지 |
+| 프로토콜 관리 | 앱과 Helper 사이 통신의 구현체, 메인 서비스 메시지, UI와 메인 서비스 사이 메시지 |
 | 서비스 관리 | 서비스로 실행되는 프로그램 자신 |
 
 - 총괄 구현체: 대상마다 그 이름의 구현체 최소 하나
@@ -150,6 +150,7 @@ Helper   main 진입 (system/helper)
   - 구성: Rust 통로, Swift main, C# main
   - 범위: 진입 코드 한정
 - 메인 서비스 메시지: `protocol`의 `service` 모듈
+- UI와 메인 서비스 사이 메시지: `protocol`의 `ui` 모듈
 - Helper 서비스 준비
   - 서비스 등록과 자동 시작 설정: 설치 패키지
   - 앱 실행 시 Helper 기동: Helper 연동 관리
@@ -262,6 +263,9 @@ user/                            사용자 영역 (앱)
                                    설정 로드 기능 (외부)
                                    설정 저장 기능
                                    앱 상태 유지 기능
+        storage/                 OS별 세부 기능: 설정 파일 위치와 권한
+        login_item/              OS별 세부 기능: 로그인 시 열기
+        migration/               OS별 세부 기능: 기존 VPN client 설정 읽기
       update/mod.rs              6. 업데이트 관리
                                    업데이트 확인 기능
                                    업데이트 수행 기능
@@ -286,6 +290,7 @@ user/                            사용자 영역 (앱)
                                    Helper 서비스 관리 기능
         helper_service/          OS별 세부 기능: Helper 서비스 기동
       service/mod.rs             메인 서비스 메시지
+      ui/mod.rs                  UI와 메인 서비스 사이 메시지
   log/                           8. 로그 관리
     src/
       lib.rs                       VPN 로그 기록 기능
