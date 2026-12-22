@@ -23,15 +23,20 @@ FortiGate SSL VPN 자동 재접속 관리 앱입니다.
 
 문서: [리팩토링 설계](docs/DESIGN.md)
 
-## Google OAuth 클라이언트 (선택)
+## Google OAuth 클라이언트
 
 Gmail API 방식 OTP 인증에 쓰는 Google Cloud **데스크톱 앱 OAuth 클라이언트**를 빌드할 때 앱에 내장합니다.
 
 1. Google Cloud 프로젝트에서 Gmail API를 사용 설정하고, OAuth 동의 화면에 `https://www.googleapis.com/auth/gmail.modify` 범위를 추가합니다.
-2. **데스크톱 앱** 유형의 OAuth 클라이언트를 만들고 JSON을 내려받습니다.
-3. JSON을 `packaging/GoogleOAuthClient.json`으로 복사합니다(저장소 제외 파일).
+2. **데스크톱 앱** 유형의 OAuth 클라이언트를 만듭니다.
+3. 저장소 맨 위에 `.env` 파일을 만듭니다(저장소 제외 파일).
 
-파일이 없으면 설정창에서 JSON을 직접 가져오거나 앱 비밀번호(IMAP) 방식을 씁니다. GitHub Release의 MSI에는 저장소 비밀값(`GOOGLE_OAUTH_CLIENT_JSON`)의 클라이언트가 내장됩니다.
+   ```
+   FVM_GOOGLE_CLIENT_ID=<클라이언트 ID>
+   FVM_GOOGLE_CLIENT_SECRET=<클라이언트 보안 비밀번호>
+   ```
+
+`.env`가 없으면 빌드가 실패합니다. 빈 `.env`로 빌드한 앱은 OTP 자동 인증을 쓸 수 없습니다. GitHub Release의 MSI에는 저장소 비밀값(`GOOGLE_OAUTH_CLIENT_JSON`)의 클라이언트가 내장됩니다.
 
 ## 버전과 릴리스
 

@@ -19,9 +19,35 @@ paths:
 
 # OTP
 - OTP 유효시간 약 60초
-- 메일 도착 후 감지까지 걸린 시간
-  - IMAP: 약 7초
-  - Gmail API: 3~12초, 중앙값 약 4.6초
+- OTP 요청부터 메일 도착까지 걸린 시간: 0.6~5.2초, 중앙값 1.7초
+  - 실측: macOS 266건
+- 메일 도착 후 감지까지 걸린 시간: 3.0~11.7초, 중앙값 4.2초
+  - 방식: Gmail API 폴링
+  - 실측: macOS 266건
+
+# Google
+- Gmail 새 메일 알림: Pub/Sub로 전달
+  - 드물게 지연·누락 가능
+  - 사용자당 초당 1건을 넘는 알림: 폐기
+  - 사용자 기기의 설치형 앱: 폴링 권장
+  - 근거: Google Gmail push 문서
+- Gmail 기록 조회(history.list): 새 메일을 기다리는 기능 없음
+  - 근거: Google Gmail API 문서
+- Gmail API 사용 한도 초과 응답: 403 또는 429
+  - 403의 사용 거부와 구분: 응답의 reason 값
+  - 근거: Google Gmail API 오류 문서
+- token 갱신의 invalid_grant 응답: refresh token의 무효·만료·철회
+  - 근거: RFC 6749 5.2절
+- refresh token이 무효가 되는 경우
+  - 사용자의 권한 철회
+  - 6개월 미사용
+  - Gmail 권한이 있는 token의 Google 비밀번호 변경
+  - 계정·client당 100개 초과 시 가장 오래된 token
+  - 근거: Google OAuth 문서
+- HTTP Date 헤더: 초 단위
+  - 근거: RFC 9110
+- 브라우저의 요청 없는 연결: 페이지를 열 때 미리 열고 요청 없이 닫음
+  - 실측: macOS Chrome 159, 창 없는 실행, 처음 연 페이지 6회 모두 2개
 
 # openconnect
 - 끊김 감지
@@ -251,6 +277,16 @@ paths:
 - sysinfo 프로세스 시작 시각: 초 단위
 
 # 빌드
+- build script의 감시 파일(rerun-if-changed)
+  - 파일 변경: 다시 컴파일
+  - 파일 없음: 빌드마다 다시 컴파일
+  - 실측: cargo 1.100.1
+- build script의 경고: `warnings = "deny"`에서도 빌드 성공
+  - 실측: cargo 1.100.1
+- build script가 넘긴 환경 변수 값: 빌드 폴더에 평문으로 남음
+  - 실측: cargo 1.100.1
+- dotenvy의 줄 형식 오류 문구: 그 줄의 내용 포함
+  - 실측: dotenvy 0.15.7
 
 ## macOS
 - Xcode 스크립트 환경의 SYSROOT: macOS SDK 경로

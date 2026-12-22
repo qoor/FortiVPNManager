@@ -12,11 +12,13 @@ on:
         type: boolean
         default: false
       oauth-client:
-        description: Build in the Google OAuth client from the repository secret GOOGLE_OAUTH_CLIENT_JSON
+        description: Build in the Google OAuth client from the repository secrets FVM_GOOGLE_CLIENT_ID and FVM_GOOGLE_CLIENT_SECRET
         type: boolean
         default: false
     secrets:
-      GOOGLE_OAUTH_CLIENT_JSON:
+      FVM_GOOGLE_CLIENT_ID:
+        required: false
+      FVM_GOOGLE_CLIENT_SECRET:
         required: false
       MACOS_SIGNING_CERTIFICATE:
         required: false
@@ -48,13 +50,16 @@ jobs:
           key: openconnect-${{ steps.openconnect.outputs.key }}
       - if: inputs.oauth-client
         env:
-          CLIENT: ${{ secrets.GOOGLE_OAUTH_CLIENT_JSON }}
+          CLIENT_ID: ${{ secrets.FVM_GOOGLE_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.FVM_GOOGLE_CLIENT_SECRET }}
         run: |
-          if [ -z "$CLIENT" ]; then
-            echo '::error::the repository secret GOOGLE_OAUTH_CLIENT_JSON is not set'
+          if [ -z "$CLIENT_ID" ] || [ -z "$CLIENT_SECRET" ]; then
+            echo '::error::the repository secrets FVM_GOOGLE_CLIENT_ID and FVM_GOOGLE_CLIENT_SECRET are not set'
             exit 1
           fi
-          printf '%s' "$CLIENT" > packaging/GoogleOAuthClient.json
+          printf 'FVM_GOOGLE_CLIENT_ID=%s\nFVM_GOOGLE_CLIENT_SECRET=%s\n' "$CLIENT_ID" "$CLIENT_SECRET" > .env
+      - if: ${{ !inputs.oauth-client }}
+        run: touch .env
       # A keychain for this run only, with the certificate and its key. make finds the team in it
       # (make local-config). The .p12 from security export also holds Apple's intermediate certificate
       # (WWDR G3) that the signature chains to; importing that again fails as an item already present.

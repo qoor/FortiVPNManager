@@ -31,6 +31,7 @@ jobs:
         with:
           path: ${{ steps.openconnect.outputs.zip }}
           key: openconnect-${{ steps.openconnect.outputs.key }}
+      - run: touch .env
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -64,6 +65,7 @@ jobs:
           key: openconnect-${{ steps.openconnect.outputs.key }}
       - run: rustup update --no-self-update stable && rustup default stable && rustup component add clippy
       - uses: Swatinem/rust-cache@v2
+      - run: New-Item -ItemType File .env
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 

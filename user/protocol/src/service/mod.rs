@@ -1,12 +1,14 @@
 use std::io;
 use std::sync::mpsc::Sender;
+use std::time::SystemTime;
 
 use fvm_common_base::protocol::{
-    AppRequest, AppResponse, ExceptionRouteStateChange, RequestKind, VpnStateChange,
+    AppRequest, AppResponse, ExceptionRouteStateChange, RequestKind, SessionId, VpnStateChange,
 };
 
 use crate::ui::{
-    ExistingSettingsOutcome, Secret, SettingSaveFailure, Settings, SettingsProblem, UserAction,
+    ExistingSettingsOutcome, OsError, Secret, SettingSaveFailure, Settings, SettingsProblem,
+    UserAction,
 };
 
 /// One request to the main service, with everything it takes to act on it.
@@ -122,22 +124,163 @@ pub enum NegotiationFailure {
 }
 
 /// The user name and the password to connect with.
-pub struct VpnAccount;
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct VpnAccount {
+    pub username: String,
+    pub password: Secret,
+}
 
 /// The session that needs an OTP and when the gateway asked for it.
-pub struct OtpNeed;
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OtpNeed {
+    pub session: SessionId,
+    /// When the app learned that the gateway asked, by the device's clock.
+    pub asked_at: SystemTime,
+}
 
 /// An OTP read from the OTP mail.
-pub struct Otp;
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Otp {
+    pub session: SessionId,
+    pub code: Secret,
+}
 
 /// Why the OTP could not be got.
-pub struct OtpFailure;
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct OtpFailure {
+    pub session: SessionId,
+    pub reason: OtpFailureReason,
+}
 
-/// Whether the VPN account and the mail account are ready, and what is missing.
-pub struct AccountState;
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum OtpFailureReason {
+    /// No OTP mail arrived while the OTP was valid.
+    NotArrived,
+    /// No OTP mail arrived while the OTP was valid, and one is in the spam folder.
+    InSpam,
+    /// The Google account is not linked any more.
+    NotLinked,
+    /// Google refused the request, or the last check before the OTP's time ran out failed.
+    Google(GoogleFailure),
+}
+
+/// How a request to Google failed.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum GoogleFailure {
+    /// Google no longer takes the linked account's token, which is then removed.
+    TokenInvalid(GoogleError),
+    /// Google refused the app's OAuth client.
+    ClientRefused(GoogleError),
+    /// The Gmail API refused the request.
+    ApiRefused(GoogleError),
+    /// Google answered with an error that may pass, or with an answer the app does not take.
+    Failed(GoogleError),
+    /// Google could not be reached; the network error.
+    Unreachable(String),
+}
+
+/// What Google answered to a failed request.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct GoogleError {
+    pub status: u16,
+    /// Google's error and its description, untranslated.
+    pub text: String,
+}
+
+/// Whether the VPN account and the mail account are ready, and what is missing. Each part
+/// changes only by what happens to its own account.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AccountState {
+    pub vpn: VpnAccountState,
+    pub google: GoogleAccountState,
+}
+
+/// The VPN account: the user name in the settings, and the password in the secret store of the
+/// OS.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct VpnAccountState {
+    pub username_missing: bool,
+    /// Whether a password is kept for the user name at the server; false while either is not set.
+    pub password_kept: bool,
+    /// Why the password was not saved the last time, until it is saved again.
+    pub save_failure: Option<PasswordSaveFailure>,
+}
+
+/// Why the VPN password was not saved.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum PasswordSaveFailure {
+    /// The user name or the server is not set, so there is no account to keep it for.
+    NoAccount,
+    /// The secret store of the OS refused it.
+    Store(OsError),
+}
+
+/// The Google account the OTP mails are read through.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct GoogleAccountState {
+    pub gmail_address_missing: bool,
+    /// Whether the app was built without a Google OAuth client.
+    pub client_missing: bool,
+    pub link: GoogleLink,
+    /// Why the last linking or unlinking failed, or why the link ended because Google no longer
+    /// took the token; cleared when linking starts and when unlinking succeeds.
+    pub last_failure: Option<GoogleLinkFailure>,
+    /// Why getting ready to read the OTP mail failed when a connection or the Gmail test last
+    /// tried, until such a try succeeds or the account changes. Never a token Google no longer
+    /// takes, which ends the link instead.
+    pub otp_preparation_failure: Option<GoogleFailure>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GoogleLink {
+    NotLinked,
+    /// The sign-in is open in the browser.
+    SigningIn,
+    /// A token is kept for the Gmail address in the settings.
+    Linked,
+}
+
+/// Why linking or unlinking the Google account failed, or why the link ended.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum GoogleLinkFailure {
+    NoGmailAddress,
+    NoClient,
+    /// The app could not take the sign-in's answer on this device.
+    ListenFailed(OsError),
+    /// The browser could not be opened.
+    BrowserFailed(OsError),
+    /// The user cancelled the sign-in in the browser.
+    Cancelled,
+    /// Google ended the sign-in with an error in the browser; Google's error and its description.
+    SignInFailed(String),
+    /// Google gave no token that keeps working.
+    NoRefreshToken,
+    /// The user did not grant reading and moving the Gmail messages.
+    MissingGrant,
+    /// The user signed in with an account other than the Gmail address in the settings.
+    OtherAccount {
+        signed_in: String,
+    },
+    /// A request to Google failed.
+    Google(GoogleFailure),
+    /// The token could not be kept in the secret store of the OS.
+    StoreFailed(OsError),
+    /// The token could not be removed from the secret store of the OS; the account stays linked.
+    UnlinkFailed(OsError),
+}
 
 /// How the Gmail connection test ended.
-pub struct GmailTestOutcome;
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum GmailTestOutcome {
+    /// The mailbox was reached; the address Google gave for the account.
+    Reached {
+        address: String,
+    },
+    NoGmailAddress,
+    NoClient,
+    NotLinked,
+    Failed(GoogleFailure),
+}
 
 /// What the UI shows about the connection: state, times, tunnel address, stage and reason.
 pub struct ConnectionState;

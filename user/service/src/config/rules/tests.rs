@@ -131,7 +131,6 @@ fn non_default() -> FileSettings {
     settings.vpn.dtls = true;
     settings.vpn.trusted_cert_pins = vec![pin('A'), pin('E')];
     settings.otp.gmail_address = "otp@example.com".into();
-    settings.otp.method = OtpMethod::Imap;
     let connection = &mut settings.connection;
     connection.auto_connect_on_launch = false;
     connection.session_max_minutes = 175;
@@ -277,7 +276,6 @@ vpn:
     - \"{e}\"
 otp:
   gmail_address: otp@example.com
-  method: imap
 connection:
   auto_connect_on_launch: false
   session_max_minutes: 175
@@ -310,7 +308,7 @@ fn a_full_document_in_flow_style() {
     let text = format!(
         "{{schema_version: 1, vpn: {{host: vpn.example.com, port: 8443, username: bob,
  dtls: true, trusted_cert_pins: [\"{a}\", '{e}']}},
- otp: {{gmail_address: otp@example.com, method: \"imap\"}},
+ otp: {{gmail_address: otp@example.com}},
  connection: {{auto_connect_on_launch: false, session_max_minutes: 175,
  proactive_reconnect: {{enabled: false, margin_minutes: 7}},
  schedule: {{enabled: true, days: [mon, wed, sat, wed], start: 8:30, end: '19:05', away_minutes: 90}}}},
@@ -414,7 +412,7 @@ fn values_of_unknown_keys_are_not_type_checked() {
 #[test]
 fn the_old_keys_are_unknown_keys() {
     let text = format!(
-        "vpn:\n  client: openfortivpn\n  realm: corp\n  trusted_certs:\n    - {digest}\n  trusted_cert_pins:\n    - {a}\notp:\n  google_client_id: 123-abc.apps.googleusercontent.com\nconnection:\n  reconnect_after_sleep: {{ enabled: yes, min_sleep_minutes: 0 }}\n",
+        "vpn:\n  client: openfortivpn\n  realm: corp\n  trusted_certs:\n    - {digest}\n  trusted_cert_pins:\n    - {a}\notp:\n  google_client_id: 123-abc.apps.googleusercontent.com\n  method: imap\nconnection:\n  reconnect_after_sleep: {{ enabled: yes, min_sleep_minutes: 0 }}\n",
         digest = "a".repeat(64),
         a = pin('A'),
     );
@@ -427,7 +425,8 @@ fn the_old_keys_are_unknown_keys() {
                 warning(unknown("vpn.realm"), 3, 3),
                 warning(unknown("vpn.trusted_certs"), 4, 3),
                 warning(unknown("otp.google_client_id"), 9, 3),
-                warning(unknown("connection.reconnect_after_sleep"), 11, 3),
+                warning(unknown("otp.method"), 10, 3),
+                warning(unknown("connection.reconnect_after_sleep"), 12, 3),
             ]
         )
     );
@@ -975,58 +974,6 @@ fn the_margin_must_be_less_than_the_session() {
 }
 
 #[test]
-fn accepted_otp_methods() {
-    for (raw, expected) in [
-        ("imap", OtpMethod::Imap),
-        ("\"imap\"", OtpMethod::Imap),
-        ("gmail_api", OtpMethod::GmailApi),
-        ("'gmail_api'", OtpMethod::GmailApi),
-        ("~", OtpMethod::GmailApi),
-        ("", OtpMethod::GmailApi),
-    ] {
-        let (settings, warnings) = decode(&format!("otp:\n  method: {raw}\n"));
-        assert_eq!(settings.otp.method, expected, "{raw}");
-        assert_eq!(warnings, []);
-    }
-}
-
-#[test]
-fn other_otp_methods_are_errors_at_the_value() {
-    for raw in [
-        "IMAP",
-        "Gmail_API",
-        "gmail-api",
-        "pop3",
-        "\"\"",
-        "true",
-        "1",
-    ] {
-        let text = if raw == "\"\"" { "" } else { raw };
-        assert_eq!(
-            error(&format!(
-                "otp:\n  gmail_address: a@example.com\n  method: {raw}\n"
-            )),
-            ContentError {
-                position: at(3, 11),
-                kind: ContentErrorKind::InvalidChoice {
-                    path: "otp.method".into(),
-                    raw: text.into(),
-                    allowed: vec!["imap".into(), "gmail_api".into()],
-                },
-            },
-            "{raw}"
-        );
-    }
-}
-
-#[test]
-fn missing_otp_keys_keep_the_defaults() {
-    let otp = settings_of("otp:\n  gmail_address: a@example.com\n").otp;
-    assert_eq!(otp.gmail_address, "a@example.com");
-    assert_eq!(otp.method, OtpMethod::GmailApi);
-}
-
-#[test]
 fn anchors_and_aliases_are_refused_at_the_anchor() {
     for (text, position) in [
         ("vpn: &v\n  host: a\n".to_owned(), at(1, 6)),
@@ -1170,12 +1117,6 @@ fn wrong_node_kinds() {
             "otp.gmail_address",
             ValueKind::String,
             at(2, 18),
-        ),
-        (
-            "otp:\n  method: [imap]\n".to_owned(),
-            "otp.method",
-            ValueKind::String,
-            at(2, 11),
         ),
         (
             "vpn:\n  port: { a: 1 }\n".to_owned(),
@@ -1630,10 +1571,6 @@ fn a_change_sets_its_value_and_keeps_the_others() {
             Box::new(|s| s.otp.gmail_address = "me@example.com".into()),
         ),
         (
-            SettingChange::OtpMethod(OtpMethod::GmailApi),
-            Box::new(|s| s.otp.method = OtpMethod::GmailApi),
-        ),
-        (
             SettingChange::AutoConnectOnLaunch(true),
             Box::new(|s| s.connection.auto_connect_on_launch = true),
         ),
@@ -1704,7 +1641,6 @@ fn a_value_the_same_as_the_files_changes_nothing() {
     for change in [
         SettingChange::Server("vpn.example.com:8443".into()),
         SettingChange::Username("bob".into()),
-        SettingChange::OtpMethod(OtpMethod::Imap),
         SettingChange::SessionMaxMinutes(175),
         SettingChange::ScheduleDay {
             day: Weekday::Mon,
@@ -2301,7 +2237,6 @@ fn the_view_shows_every_value_with_the_ui_spellings_and_ranges() {
             },
             otp: OtpSettings {
                 gmail_address: "otp@example.com".into(),
-                method: OtpMethod::Imap,
             },
             connection: ConnectionSettings {
                 auto_connect_on_launch: false,

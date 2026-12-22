@@ -280,6 +280,8 @@ user/                            사용자 영역 (앱)
       auth/mod.rs                4. 인증 관리
                                    VPN 계정 관리 기능
                                    MFA(OTP) 인증 기능
+        secret_store/            OS별 세부 기능: 비밀값 보관
+        browser/                 OS별 세부 기능: 기본 브라우저 열기
   protocol/                      프로토콜 관리
     src/
       lib.rs

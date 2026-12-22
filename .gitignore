@@ -24,3 +24,6 @@ obj/
 
 # Local OpenConnect test logs; they hold real addresses and never go into the repo
 oc-test/
+
+# Built-in Google OAuth client for the app build (holds the client secret)
+.env

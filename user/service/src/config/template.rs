@@ -6,8 +6,8 @@ use fvm_user_protocol::ui::TimeOfDay;
 
 use super::rules::{
     AWAY_MINUTES, FileConnection, FileExceptionRules, FileOtp, FileSettings, FileVpn,
-    MARGIN_MINUTES, MAX_CERTIFICATE_PINS, OTP_METHODS, SCHEMA_VERSION, SESSION_MAX_MINUTES,
-    WEEKDAYS, entry_text,
+    MARGIN_MINUTES, MAX_CERTIFICATE_PINS, SCHEMA_VERSION, SESSION_MAX_MINUTES, WEEKDAYS,
+    entry_text,
 };
 
 /// The text of config.yaml for `settings`: every key, with the app's comments that explain them,
@@ -16,7 +16,7 @@ pub(super) fn render(settings: &FileSettings) -> String {
     format!(
         r"# FortiVPNManager configuration file
 #
-# - Passwords (VPN password, Gmail app password) and the Google sign-in live in the OS credential store (macOS Keychain, Windows Credential Manager), not in this file.
+# - The VPN password and the Google sign-in live in the OS credential store (macOS Keychain, Windows Credential Manager), not in this file.
 # - The app rewrites this file when you save in Settings and when it records a new server certificate. Comments you added and unknown keys are removed then.
 # - The same file works on macOS and Windows.
 # - Do not write leading zeros in numbers (0443 is an error). Write numbers and true/false without quotes.
@@ -56,20 +56,12 @@ fn render_vpn(vpn: &FileVpn) -> String {
 }
 
 fn render_otp(otp: &FileOtp) -> String {
-    let method = OTP_METHODS
-        .iter()
-        .find(|&&(_, method)| method == otp.method)
-        .map(|&(spelling, _)| spelling)
-        .expect("every method has a spelling");
     format!(
-        r#"otp:
-  # Gmail (Google Workspace) address that receives the OTP emails. The app password is in the credential store.
+        r"otp:
+  # Gmail (Google Workspace) address that receives the OTP emails.
   gmail_address: {gmail_address}
-  # How the app reads the OTP emails: "imap" (Gmail app password) or "gmail_api" (Gmail API with Google sign-in; falls back to IMAP when the sign-in fails and an app password is stored).
-  method: {method}
-"#,
+",
         gmail_address = quoted(&otp.gmail_address),
-        method = quoted(method),
     )
 }
 

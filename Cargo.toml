@@ -22,9 +22,13 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+base64 = "0.23"
 block2 = "0.6.2"
 cc = "1.11"
 core-foundation = "0.10.1"
+dotenvy = "0.15"
+encoding_rs = "0.8"
+form_urlencoded = "1.2"
 fvm-common-base = { path = "common/base" }
 fvm-common-io = { path = "common/io" }
 fvm-common-os-api = { path = "common/os-api" }
@@ -35,18 +39,26 @@ fvm-system-protocol = { path = "system/protocol" }
 fvm-system-service = { path = "system/service" }
 fvm-user-log = { path = "user/log" }
 fvm-user-protocol = { path = "user/protocol" }
+getrandom = "0.4"
 interprocess = "2.4"
 jiff = { version = "0.2.41", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 nix = "0.31"
 notify = "8.2"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString", "NSURL"] }
 objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "form", "query", "rustls-no-provider", "http2", "system-proxy"] }
 ring = "0.17.14"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7"
 saphyr-parser = "0.3"
+security-framework = "3.7"
+security-framework-sys = "2.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
 signal-hook = "0.4.6"
 system-configuration = "0.8.0"
+tokio = { version = "1.54", features = ["rt", "net", "io-util", "macros", "sync"] }
 widestring = "1"
 windows-registry = "0.6.1"
 windows-service = "0.8.1"

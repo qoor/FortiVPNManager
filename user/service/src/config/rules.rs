@@ -7,8 +7,8 @@ use fvm_common_base::protocol::{Ipv4Network, RuleList};
 use fvm_common_base::validation::{check_list, host_problem, is_pin, text_problem};
 use fvm_user_protocol::ui::{
     ConnectionSettings, ContentError, ContentErrorKind, ExceptionRules, ExistingSettingsFailure,
-    FileError, LoadedExistingSettings, Minutes, OpenAtLogin, OsError, OtpMethod, OtpSettings,
-    Position, RowProblem, RowProblemKind, SaveFailureReason, Schedule, SettingChange, Settings,
+    FileError, LoadedExistingSettings, Minutes, OpenAtLogin, OsError, OtpSettings, Position,
+    RowProblem, RowProblemKind, SaveFailureReason, Schedule, SettingChange, Settings,
     SettingsError, SettingsWarning, SettingsWarningKind, TimeOfDay, ValueKind, ValueProblem,
     VpnSettings, Weekday,
 };
@@ -30,11 +30,6 @@ pub(super) const MARGIN_MINUTES: RangeInclusive<i64> = 1..=60;
 pub(super) const AWAY_MINUTES: RangeInclusive<i64> = 1..=1440;
 /// The most gateway certificates the settings keep, newest first.
 pub(super) const MAX_CERTIFICATE_PINS: usize = 4;
-/// The spellings config.yaml writes, in the order the settings keep them.
-pub(super) const OTP_METHODS: [(&str, OtpMethod); 2] = [
-    ("imap", OtpMethod::Imap),
-    ("gmail_api", OtpMethod::GmailApi),
-];
 /// The spellings config.yaml writes, in the order the settings keep them.
 pub(super) const WEEKDAYS: [(&str, Weekday); 7] = [
     ("mon", Weekday::Mon),
@@ -78,7 +73,6 @@ pub(super) struct FileVpn {
 pub(super) struct FileOtp {
     /// Empty when not set.
     pub gmail_address: String,
-    pub method: OtpMethod,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -127,7 +121,6 @@ impl Default for FileSettings {
             },
             otp: FileOtp {
                 gmail_address: String::new(),
-                method: OtpMethod::GmailApi,
             },
             connection: FileConnection {
                 auto_connect_on_launch: true,
@@ -336,7 +329,6 @@ pub(super) fn view(
         },
         otp: OtpSettings {
             gmail_address: settings.otp.gmail_address.clone(),
-            method: settings.otp.method,
         },
         connection: ConnectionSettings {
             auto_connect_on_launch: connection.auto_connect_on_launch,
@@ -525,7 +517,6 @@ fn apply(settings: &mut FileSettings, change: &SettingChange) -> Result<(), Save
         SettingChange::GmailAddress(text) => {
             settings.otp.gmail_address = account_text(text).map_err(SaveFailureReason::Value)?;
         }
-        SettingChange::OtpMethod(method) => settings.otp.method = *method,
         SettingChange::AutoConnectOnLaunch(on) => connection.auto_connect_on_launch = *on,
         SettingChange::SessionMaxMinutes(session) => {
             let session = within(*session, SESSION_MAX_MINUTES)?;
@@ -1006,7 +997,6 @@ impl<'t> Fields<'t, '_> {
                     &mut otp.gmail_address,
                     string(value, "otp.gmail_address")?.map(str::to_owned),
                 ),
-                "method" => set(&mut otp.method, choice(value, "otp.method", &OTP_METHODS)?),
                 _ => self.unknown_key(Some("otp"), key),
             }
         }

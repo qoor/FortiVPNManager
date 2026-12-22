@@ -2,7 +2,7 @@ use std::net::Ipv4Addr;
 
 use fvm_common_base::protocol::Ipv4Network;
 use fvm_common_base::validation::entry_problem;
-use fvm_user_protocol::ui::{OtpMethod, SettingsWarning, SettingsWarningKind, Weekday};
+use fvm_user_protocol::ui::{SettingsWarning, SettingsWarningKind, Weekday};
 
 use crate::config::file::FileContent;
 use crate::config::rules::{Reading, read};
@@ -50,7 +50,6 @@ fn non_default() -> FileSettings {
     settings.vpn.dtls = true;
     settings.vpn.trusted_cert_pins = vec![pin('A'), pin('E')];
     settings.otp.gmail_address = "otp@example.com".into();
-    settings.otp.method = OtpMethod::Imap;
     let connection = &mut settings.connection;
     connection.auto_connect_on_launch = false;
     connection.session_max_minutes = 175;
@@ -94,7 +93,6 @@ vpn:
   trusted_cert_pins: []
 otp:
   gmail_address: ""
-  method: "gmail_api"
 connection:
   auto_connect_on_launch: true
   session_max_minutes: 180
@@ -119,7 +117,6 @@ fn every_key_has_a_comment() {
         "dtls:",
         "trusted_cert_pins:",
         "gmail_address:",
-        "method:",
         "auto_connect_on_launch:",
         "session_max_minutes:",
         "proactive_reconnect:",
@@ -338,11 +335,6 @@ fn random_settings_within_the_rules_read_back() {
                 settings.vpn.trusted_cert_pins.push(pin);
             }
         }
-        settings.otp.method = if rng.coin() {
-            OtpMethod::Imap
-        } else {
-            OtpMethod::GmailApi
-        };
         let session = rng.range(10, 1440);
         let start = rng.range(0, 24 * 60 - 2);
         let end = rng.range(start + 1, 24 * 60 - 1);

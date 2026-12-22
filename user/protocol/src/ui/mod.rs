@@ -37,10 +37,21 @@ pub enum ConfigAction {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum AuthAction {
     SaveVpnPassword(Secret),
-    SaveAppPassword(Secret),
-    LinkGoogleAccount,
+    LinkGoogleAccount(SignInPages),
     UnlinkGoogleAccount,
     TestGmail,
+}
+
+/// The texts of the pages the browser shows when the Google sign-in comes back, in the UI's
+/// language.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SignInPages {
+    /// The sign-in came back with what the app asked for.
+    pub completed: String,
+    /// The sign-in was cancelled or refused in the browser.
+    pub not_completed: String,
+    /// The browser sent a request the app does not take.
+    pub invalid: String,
 }
 
 /// What the user did about updates.
@@ -60,7 +71,6 @@ pub enum SettingChange {
     Server(String),
     Username(String),
     GmailAddress(String),
-    OtpMethod(OtpMethod),
     AutoConnectOnLaunch(bool),
     SessionMaxMinutes(i64),
     ProactiveReconnect(bool),
@@ -92,7 +102,6 @@ impl SettingChange {
             Self::Server(_) => SettingKind::Server,
             Self::Username(_) => SettingKind::Username,
             Self::GmailAddress(_) => SettingKind::GmailAddress,
-            Self::OtpMethod(_) => SettingKind::OtpMethod,
             Self::AutoConnectOnLaunch(_) => SettingKind::AutoConnectOnLaunch,
             Self::SessionMaxMinutes(_) => SettingKind::SessionMaxMinutes,
             Self::ProactiveReconnect(_) => SettingKind::ProactiveReconnect,
@@ -114,7 +123,6 @@ pub enum SettingKind {
     Server,
     Username,
     GmailAddress,
-    OtpMethod,
     AutoConnectOnLaunch,
     SessionMaxMinutes,
     ProactiveReconnect,
@@ -195,16 +203,6 @@ pub struct VpnSettings {
 pub struct OtpSettings {
     /// The Gmail address the OTP mails come to; empty when not set.
     pub gmail_address: String,
-    pub method: OtpMethod,
-}
-
-/// How the OTP mails are read.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum OtpMethod {
-    /// IMAP with an app password.
-    Imap,
-    /// The Gmail API with a linked Google account.
-    GmailApi,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -354,7 +352,7 @@ pub enum RowProblemKind {
     VpnServerAddress,
 }
 
-/// The OS error of a file, registry or login item operation that failed.
+/// The OS error of an operation that failed.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct OsError {
     /// The OS's code of the error, when it gave one.

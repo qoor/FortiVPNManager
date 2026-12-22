@@ -23,15 +23,20 @@ An app that keeps a FortiGate SSL VPN connected by reconnecting automatically.
 
 Documents (Korean): [Refactoring design](docs/DESIGN.md)
 
-## Google OAuth client (optional)
+## Google OAuth client
 
 A Google Cloud **Desktop app OAuth client** for OTP authentication through the Gmail API, embedded in the app at build time.
 
 1. In a Google Cloud project, enable the Gmail API and add the `https://www.googleapis.com/auth/gmail.modify` scope to the OAuth consent screen.
-2. Create an OAuth client of type **Desktop app** and download its JSON.
-3. Copy the JSON to `packaging/GoogleOAuthClient.json` (kept out of the repository).
+2. Create an OAuth client of type **Desktop app**.
+3. Create a `.env` file at the repository root (kept out of the repository).
 
-Without the file, import the JSON in Settings, or use the app password (IMAP) method. The MSI in GitHub Releases has the client from the repository secret `GOOGLE_OAUTH_CLIENT_JSON` built in.
+   ```
+   FVM_GOOGLE_CLIENT_ID=<client ID>
+   FVM_GOOGLE_CLIENT_SECRET=<client secret>
+   ```
+
+The build fails without `.env`. An app built with an empty `.env` cannot use automatic OTP authentication. The MSI in GitHub Releases has the client from the repository secret `GOOGLE_OAUTH_CLIENT_JSON` built in.
 
 ## Versions and releases
 
