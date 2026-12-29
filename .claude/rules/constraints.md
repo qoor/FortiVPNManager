@@ -2,7 +2,6 @@
 paths:
   - "components/**"
   - "packaging/**"
-  - "docs/SPEC.md"
 ---
 
 # 연결 관리
