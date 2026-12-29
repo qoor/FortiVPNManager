@@ -1,6 +1,6 @@
 # 지적 대상
 - 목적: 변경 목적·승인 범위를 벗어나거나 목적을 달성하지 못하는 변경
-- 규칙: CLAUDE.md 규칙과 .claude/rules/principles.md 시스템 원칙 위반
+- 규칙: docs/ai의 DESIGN_RULES.md·CODING_RULES.md 규칙과 SYSTEM_GUARANTEES.md 시스템 보장 위반
 - 필요성: 목적이 불분명하거나 없어도 결과가 같은 코드
 - 논리: 절차·역할이 드러나지 않거나 근거를 확인할 수 없는 로직
 - 시험: 대상 동작이 없어도 통과하는 시험
