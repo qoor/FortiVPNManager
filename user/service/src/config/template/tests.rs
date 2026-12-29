@@ -59,7 +59,6 @@ fn non_default() -> FileSettings {
     connection.schedule.days = vec![Weekday::Mon, Weekday::Wed, Weekday::Sat];
     connection.schedule.start = time(8, 30);
     connection.schedule.end = time(19, 5);
-    connection.schedule.away_minutes = 90;
     settings.exception_rules.networks = vec![net("10.20.161.0/24")];
     settings.exception_rules.targets = vec![net("10.30.161.16"), net("10.30.170.0/24")];
     settings
@@ -97,7 +96,7 @@ connection:
   auto_connect_on_launch: true
   session_max_minutes: 180
   proactive_reconnect: { enabled: true, margin_minutes: 5 }
-  schedule: { enabled: false, days: [mon, tue, wed, thu, fri], start: "09:00", end: "18:00", away_minutes: 120 }
+  schedule: { enabled: false, days: [mon, tue, wed, thu, fri], start: "09:00", end: "18:00" }
 routes:
   networks: []
   bypass_vpn: []
@@ -355,7 +354,6 @@ fn random_settings_within_the_rules_read_back() {
             .collect();
         connection.schedule.start = minute_of_day(start);
         connection.schedule.end = minute_of_day(end);
-        connection.schedule.away_minutes = rng.range(1, 1440);
         let server = settings
             .vpn
             .host
@@ -371,7 +369,7 @@ fn random_settings_within_the_rules_read_back() {
 #[test]
 fn unknown_and_old_keys_and_comments_are_gone_after_a_write() {
     let file = format!(
-        "# my note\nschema_version: 1\ntheme: dark\nvpn:\n  client: openfortivpn\n  host: vpn.example.com\n  realm: corp\n  trusted_certs:\n    - {digest}\n  insecure-cert: 1\notp:\n  google_client_id: 123-abc.apps.googleusercontent.com\nconnection:\n  reconnect_after_sleep: {{ enabled: yes, min_sleep_minutes: 0 }}\n  proactive_reconnect: {{ enabled: true, jitter: 3 }}\nfuture:\n  list: [1, 2]\n",
+        "# my note\nschema_version: 1\ntheme: dark\nvpn:\n  client: openfortivpn\n  host: vpn.example.com\n  realm: corp\n  trusted_certs:\n    - {digest}\n  insecure-cert: 1\notp:\n  google_client_id: 123-abc.apps.googleusercontent.com\nconnection:\n  reconnect_after_sleep: {{ enabled: yes, min_sleep_minutes: 0 }}\n  proactive_reconnect: {{ enabled: true, jitter: 3 }}\n  schedule: {{ enabled: true, away_minutes: 90 }}\nfuture:\n  list: [1, 2]\n",
         digest = "a".repeat(64),
     );
     let (settings, warnings) = read_back(&file);
@@ -389,6 +387,7 @@ fn unknown_and_old_keys_and_comments_are_gone_after_a_write() {
             "otp.google_client_id",
             "connection.reconnect_after_sleep",
             "connection.proactive_reconnect.jitter",
+            "connection.schedule.away_minutes",
             "future",
         ]
         .map(|path| SettingsWarningKind::UnknownKey {
@@ -407,6 +406,7 @@ fn unknown_and_old_keys_and_comments_are_gone_after_a_write() {
         "reconnect_after_sleep",
         "min_sleep_minutes",
         "jitter",
+        "away_minutes",
         "future",
     ] {
         assert!(!text.contains(gone), "{gone}");

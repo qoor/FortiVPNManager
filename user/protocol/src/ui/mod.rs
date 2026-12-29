@@ -86,7 +86,6 @@ pub enum SettingChange {
         start: TimeOfDay,
         end: TimeOfDay,
     },
-    AwayMinutes(i64),
     /// Every row of the networks the exception rules apply on, as the user wrote them.
     ExceptionNetworks(Vec<String>),
     /// Every row of the exception targets, as the user wrote them.
@@ -109,7 +108,6 @@ impl SettingChange {
             Self::Schedule(_) => SettingKind::Schedule,
             Self::ScheduleDay { .. } => SettingKind::ScheduleDay,
             Self::ScheduleHours { .. } => SettingKind::ScheduleHours,
-            Self::AwayMinutes(_) => SettingKind::AwayMinutes,
             Self::ExceptionNetworks(_) => SettingKind::ExceptionNetworks,
             Self::ExceptionTargets(_) => SettingKind::ExceptionTargets,
             Self::OpenAtLogin(_) => SettingKind::OpenAtLogin,
@@ -130,7 +128,6 @@ pub enum SettingKind {
     Schedule,
     ScheduleDay,
     ScheduleHours,
-    AwayMinutes,
     ExceptionNetworks,
     ExceptionTargets,
     OpenAtLogin,
@@ -218,8 +215,8 @@ pub struct ConnectionSettings {
     pub schedule: Schedule,
 }
 
-/// Connecting at `start` on `days`. After `end`, reconnecting stops once the user has been away for
-/// `away_minutes`.
+/// Connecting at `start` on `days`. After `end`, reconnecting waits while the user is away, until
+/// they are back or the device wakes up.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Schedule {
     pub enabled: bool,
@@ -228,7 +225,6 @@ pub struct Schedule {
     /// Earlier than `end`.
     pub start: TimeOfDay,
     pub end: TimeOfDay,
-    pub away_minutes: Minutes,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -4,18 +4,21 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-test-support = ["windows-sys/Win32_System_RemoteDesktop"]
+app-kit = ["dep:objc2", "dep:objc2-app-kit", "objc2-foundation/block2", "objc2-foundation/NSDistributedNotificationCenter", "objc2-foundation/NSNotification", "objc2-foundation/NSOperation"]
+test-support = []
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
 core-foundation.workspace = true
+objc2 = { workspace = true, optional = true }
+objc2-app-kit = { workspace = true, optional = true }
 objc2-foundation.workspace = true
 objc2-service-management.workspace = true
 system-configuration.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 widestring.workspace = true
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_EventLog", "Win32_System_IO", "Win32_System_Registry", "Win32_System_Services", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_EventLog", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [lints]
 workspace = true

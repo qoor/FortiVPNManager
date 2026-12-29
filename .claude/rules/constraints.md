@@ -226,6 +226,32 @@ paths:
 - 폴더 감시 중 상위 폴더 이름 변경·이동: 액세스 거부
   - 상위 폴더 삭제 가능
 
+# 화면·잠자기 알림
+
+## macOS
+- NSWorkspace 화면 알림: NSApplication 실행 중인 프로그램에만 도착
+  - 실측: macOS 27.2.1, NSApplication 없이 run loop만 실행한 프로그램의 화면 꺼짐·켜짐 미수신
+  - NSApplication 생성 전 다른 스레드에서 등록: 유효
+    - 실측: 화면 꺼짐 수신
+- 화면 잠금·해제 알림: 분산 알림 com.apple.screenIsLocked·com.apple.screenIsUnlocked
+  - Apple 문서에 없는 알림
+  - 비활성 앱에도 도착
+    - 실측: macOS 27.2.1, 잠금 알림
+- 알림 도착 스레드: main 스레드
+
+## Windows
+- 화면 잠금·해제 알림: 창으로만 수신
+  - 근거: Microsoft WTSRegisterSessionNotification 문서
+- 화면 꺼짐·켜짐 알림(GUID_SESSION_DISPLAY_STATUS): 사용자 세션의 프로그램에만 도착
+  - 근거: Microsoft Power Setting GUIDs 문서
+  - 세션 0(서비스, SSH 세션): 등록 단계에서 거부
+    - 실측: Windows 10.0.26300, 오류 87
+    - 실측: 같은 창의 잠금·잠자기 알림 등록은 성공
+  - 사용자 세션: 등록 직후 현재 화면 상태 도착
+    - 실측: Windows 10.0.26300, 꺼진 화면의 꺼짐 알림
+- S0 대기 모드의 잠자기 알림: 신청한 프로그램에만 도착
+  - 근거: Microsoft Desktop Activity Moderator 문서
+
 # Windows UI
 - NativeAOT 빌드: 코드에서 테마 리소스 CornerRadius 형 변환 시 InvalidCastException
   - 다른 값 형식 리소스(Thickness, double 등)의 같은 문제 여부 미확인

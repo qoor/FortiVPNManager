@@ -140,7 +140,6 @@ fn non_default() -> FileSettings {
     connection.schedule.days = vec![Weekday::Mon, Weekday::Wed, Weekday::Sat];
     connection.schedule.start = time(8, 30);
     connection.schedule.end = time(19, 5);
-    connection.schedule.away_minutes = 90;
     settings.exception_rules.networks = vec![net("10.20.161.0/24")];
     settings.exception_rules.targets = vec![net("10.30.161.16"), net("10.30.170.0/24")];
     settings
@@ -290,7 +289,6 @@ connection:
       - wed
     start: \"08:30\"
     end: 19:05
-    away_minutes: 90
 routes:
   networks:
     - 10.20.161.0/24
@@ -311,7 +309,7 @@ fn a_full_document_in_flow_style() {
  otp: {{gmail_address: otp@example.com}},
  connection: {{auto_connect_on_launch: false, session_max_minutes: 175,
  proactive_reconnect: {{enabled: false, margin_minutes: 7}},
- schedule: {{enabled: true, days: [mon, wed, sat, wed], start: 8:30, end: '19:05', away_minutes: 90}}}},
+ schedule: {{enabled: true, days: [mon, wed, sat, wed], start: 8:30, end: '19:05'}}}},
  routes: {{networks: [\"10.20.161.0/24\"], bypass_vpn: [10.30.161.16/32, '10.30.170.0/24']}}}}",
         a = pin('A'),
         e = pin('E'),
@@ -412,7 +410,7 @@ fn values_of_unknown_keys_are_not_type_checked() {
 #[test]
 fn the_old_keys_are_unknown_keys() {
     let text = format!(
-        "vpn:\n  client: openfortivpn\n  realm: corp\n  trusted_certs:\n    - {digest}\n  trusted_cert_pins:\n    - {a}\notp:\n  google_client_id: 123-abc.apps.googleusercontent.com\n  method: imap\nconnection:\n  reconnect_after_sleep: {{ enabled: yes, min_sleep_minutes: 0 }}\n",
+        "vpn:\n  client: openfortivpn\n  realm: corp\n  trusted_certs:\n    - {digest}\n  trusted_cert_pins:\n    - {a}\notp:\n  google_client_id: 123-abc.apps.googleusercontent.com\n  method: imap\nconnection:\n  reconnect_after_sleep: {{ enabled: yes, min_sleep_minutes: 0 }}\n  schedule: {{ away_minutes: 120 }}\n",
         digest = "a".repeat(64),
         a = pin('A'),
     );
@@ -427,6 +425,7 @@ fn the_old_keys_are_unknown_keys() {
                 warning(unknown("otp.google_client_id"), 9, 3),
                 warning(unknown("otp.method"), 10, 3),
                 warning(unknown("connection.reconnect_after_sleep"), 12, 3),
+                warning(unknown("connection.schedule.away_minutes"), 13, 15),
             ]
         )
     );
@@ -693,11 +692,6 @@ fn every_integer_field_uses_the_strict_rule() {
             "connection.proactive_reconnect.margin_minutes",
             at(2, 57),
         ),
-        (
-            "connection:\n  schedule:\n    away_minutes: 1_0\n",
-            "connection.schedule.away_minutes",
-            at(3, 19),
-        ),
     ] {
         let error = error(text);
         assert!(
@@ -898,26 +892,6 @@ fn range_cases() -> Vec<(&'static str, &'static str, bool)> {
         (
             "connection:\n  proactive_reconnect: { margin_minutes: 61 }\n",
             "connection.proactive_reconnect.margin_minutes",
-            false,
-        ),
-        (
-            "connection:\n  schedule: { away_minutes: 0 }\n",
-            "connection.schedule.away_minutes",
-            false,
-        ),
-        (
-            "connection:\n  schedule: { away_minutes: 1 }\n",
-            "connection.schedule.away_minutes",
-            true,
-        ),
-        (
-            "connection:\n  schedule: { away_minutes: 1440 }\n",
-            "connection.schedule.away_minutes",
-            true,
-        ),
-        (
-            "connection:\n  schedule: { away_minutes: 1441 }\n",
-            "connection.schedule.away_minutes",
             false,
         ),
     ]
@@ -1611,10 +1585,6 @@ fn a_change_sets_its_value_and_keeps_the_others() {
             }),
         ),
         (
-            SettingChange::AwayMinutes(30),
-            Box::new(|s| s.connection.schedule.away_minutes = 30),
-        ),
-        (
             SettingChange::ExceptionNetworks(strings(&["10.21.0.0/16"])),
             Box::new(|s| s.exception_rules.networks = vec![net("10.21.0.0/16")]),
         ),
@@ -1847,8 +1817,6 @@ fn numbers_must_be_within_their_ranges() {
             SettingChange::ProactiveMarginMinutes(61),
             out_of_range(1, 60),
         ),
-        (SettingChange::AwayMinutes(0), out_of_range(1, 1440)),
-        (SettingChange::AwayMinutes(1441), out_of_range(1, 1440)),
     ] {
         assert_eq!(save(&Reading::Absent, &change), expected, "{change:?}");
     }
@@ -1857,8 +1825,6 @@ fn numbers_must_be_within_their_ranges() {
         SettingChange::SessionMaxMinutes(1440),
         SettingChange::ProactiveMarginMinutes(1),
         SettingChange::ProactiveMarginMinutes(60),
-        SettingChange::AwayMinutes(1),
-        SettingChange::AwayMinutes(1440),
     ] {
         assert!(
             matches!(save(&Reading::Absent, &change), Ok(Update::Write(_))),
@@ -2248,7 +2214,6 @@ fn the_view_shows_every_value_with_the_ui_spellings_and_ranges() {
                     days: vec![Weekday::Mon, Weekday::Wed, Weekday::Sat],
                     start: time(8, 30),
                     end: time(19, 5),
-                    away_minutes: minutes(90, 1, 1440),
                 },
             },
             exception_rules: ExceptionRules {

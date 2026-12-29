@@ -277,6 +277,7 @@ user/                            사용자 영역 (앱)
       policy/mod.rs              7. 연결 정책 관리
                                    연결 스케줄 관리 기능
                                    유휴 상태 관리 기능
+        device/                  OS별 세부 기능: 기기 사용 감시
       auth/mod.rs                4. 인증 관리
                                    VPN 계정 관리 기능
                                    MFA(OTP) 인증 기능

@@ -5,3 +5,4 @@ pub mod pipe;
 pub mod process;
 pub mod services;
 pub mod shell;
+pub mod window;

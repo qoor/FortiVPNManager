@@ -5,9 +5,8 @@ use fvm_common_base::constants::{MAX_RULE_ENTRIES, MIN_RULE_PREFIX_LENGTH};
 use fvm_user_protocol::ui::TimeOfDay;
 
 use super::rules::{
-    AWAY_MINUTES, FileConnection, FileExceptionRules, FileOtp, FileSettings, FileVpn,
-    MARGIN_MINUTES, MAX_CERTIFICATE_PINS, SCHEMA_VERSION, SESSION_MAX_MINUTES, WEEKDAYS,
-    entry_text,
+    FileConnection, FileExceptionRules, FileOtp, FileSettings, FileVpn, MARGIN_MINUTES,
+    MAX_CERTIFICATE_PINS, SCHEMA_VERSION, SESSION_MAX_MINUTES, WEEKDAYS, entry_text,
 };
 
 /// The text of config.yaml for `settings`: every key, with the app's comments that explain them,
@@ -89,8 +88,8 @@ fn render_connection(connection: &FileConnection) -> String {
   # When enabled is true, reconnect ahead of time, margin_minutes minutes ({margin_range}, less than session_max_minutes) before the session max time runs out.
   proactive_reconnect: {{ enabled: {proactive_enabled}, margin_minutes: {margin_minutes} }}
   # Scheduled hours. When enabled is true, connect at start ("HH:mm") on the listed days (mon, tue, wed, thu, fri, sat, sun); start must be earlier than end.
-  # The end never disconnects. After it, reconnects wait while you are away (screen locked or off, or the computer asleep) and stop once you have been away for away_minutes minutes ({away_range}).
-  schedule: {{ enabled: {schedule_enabled}, days: [{days}], start: {start}, end: {end}, away_minutes: {away_minutes} }}
+  # The end never disconnects. After it, reconnects wait while you are away (screen locked or off, or the computer asleep), until you are back or the computer wakes up.
+  schedule: {{ enabled: {schedule_enabled}, days: [{days}], start: {start}, end: {end} }}
 "#,
         auto_connect_on_launch = connection.auto_connect_on_launch,
         session_range = range(SESSION_MAX_MINUTES),
@@ -98,11 +97,9 @@ fn render_connection(connection: &FileConnection) -> String {
         margin_range = range(MARGIN_MINUTES),
         proactive_enabled = connection.proactive_reconnect,
         margin_minutes = connection.proactive_margin_minutes,
-        away_range = range(AWAY_MINUTES),
         schedule_enabled = schedule.enabled,
         start = time(schedule.start),
         end = time(schedule.end),
-        away_minutes = schedule.away_minutes,
     )
 }
 

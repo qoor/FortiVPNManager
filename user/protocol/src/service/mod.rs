@@ -308,13 +308,37 @@ pub enum AppStateValue {
 pub struct UpdateState;
 
 /// Whether the time is in the schedule, and when the next start is.
-pub struct ScheduleState;
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScheduleState {
+    /// The schedule is turned off.
+    Off,
+    /// The time is in the schedule.
+    Inside {
+        end: SystemTime,
+        /// Whether a start that came brought the time into the schedule, and not the app's start
+        /// or a change of the settings.
+        started: bool,
+    },
+    /// The time is not in the schedule.
+    Outside {
+        /// None when no day is chosen.
+        next_start: Option<SystemTime>,
+    },
+}
 
-/// Whether the user is away from the device.
-pub struct IdleState;
+/// Whether the user is away from the device: its screen is locked or off, or it sleeps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IdleState {
+    InUse,
+    Away,
+}
 
 /// Whether the device is asleep.
-pub struct SleepState;
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SleepState {
+    Asleep,
+    Awake,
+}
 
 /// What the user is to be notified of.
 pub struct Notice;

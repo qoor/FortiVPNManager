@@ -27,7 +27,6 @@ pub(super) const PORTS: RangeInclusive<i64> = 1..=65_535;
 pub(super) const SESSION_MAX_MINUTES: RangeInclusive<i64> = 10..=1440;
 /// Also less than the session's maximum minutes.
 pub(super) const MARGIN_MINUTES: RangeInclusive<i64> = 1..=60;
-pub(super) const AWAY_MINUTES: RangeInclusive<i64> = 1..=1440;
 /// The most gateway certificates the settings keep, newest first.
 pub(super) const MAX_CERTIFICATE_PINS: usize = 4;
 /// The spellings config.yaml writes, in the order the settings keep them.
@@ -95,7 +94,6 @@ pub(super) struct FileSchedule {
     /// Earlier than `end`.
     pub start: TimeOfDay,
     pub end: TimeOfDay,
-    pub away_minutes: i64,
 }
 
 /// The exception rules: no list holds a row twice, and every list passes the common check.
@@ -141,7 +139,6 @@ impl Default for FileSettings {
                         hour: 18,
                         minute: 0,
                     },
-                    away_minutes: 120,
                 },
             },
             exception_rules: FileExceptionRules {
@@ -343,7 +340,6 @@ pub(super) fn view(
                 days: schedule.days.clone(),
                 start: schedule.start,
                 end: schedule.end,
-                away_minutes: minutes_view(schedule.away_minutes, AWAY_MINUTES),
             },
         },
         exception_rules: ExceptionRules {
@@ -569,9 +565,6 @@ fn apply(settings: &mut FileSettings, change: &SettingChange) -> Result<(), Save
             }
             connection.schedule.start = *start;
             connection.schedule.end = *end;
-        }
-        SettingChange::AwayMinutes(away) => {
-            connection.schedule.away_minutes = within(*away, AWAY_MINUTES)?;
         }
         SettingChange::ExceptionNetworks(rows) => {
             settings.exception_rules.networks =
@@ -1088,10 +1081,6 @@ impl<'t> Fields<'t, '_> {
                         self.end_position = Some(value.position);
                     }
                 }
-                "away_minutes" => set(
-                    &mut schedule.away_minutes,
-                    integer(value, "connection.schedule.away_minutes", AWAY_MINUTES)?,
-                ),
                 _ => self.unknown_key(Some(PATH), key),
             }
         }
