@@ -19,5 +19,4 @@ internal sealed class MenuBarUI
         throw new NotImplementedException("show what changed in the icon and the menu");
     // The connection: the icon for its state, and in the menu when it came up, the tunnel
     // address, the next reconnect time, the reason for waiting and the stage it is at.
-    // Updates: the mark that a new version is there.
 }

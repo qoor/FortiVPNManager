@@ -21,7 +21,7 @@ An app that keeps a FortiGate SSL VPN connected by reconnecting automatically.
 - **Settings**: A YAML settings file
 - **Account management**: Credentials kept safely in the OS credential store (macOS Keychain / Windows Credential Manager)
 
-Documents (Korean): [Refactoring design](docs/DESIGN.md)
+Documents (Korean): [Architecture](docs/ARCHITECTURE.md) · [Refactoring design](docs/DESIGN.md)
 
 ## Google OAuth client
 
@@ -147,3 +147,5 @@ git submodule update --init third_party/openconnect
 - **VPN**: the OpenConnect library inside the Helper
   - macOS: part of the Helper
   - Windows: DLLs next to the Helper
+
+For the components and their roles, see [Architecture](docs/ARCHITECTURE.md) (Korean).

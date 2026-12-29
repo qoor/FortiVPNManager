@@ -21,7 +21,7 @@ FortiGate SSL VPN 자동 재접속 관리 앱입니다.
 - **설정**: YAML 기반 설정 파일 지원
 - **계정 관리**: OS 인증 정보 저장소(macOS Keychain / Windows Credential Manager)를 통해 안전하게 인증 정보 관리
 
-문서: [리팩토링 설계](docs/DESIGN.md)
+문서: [구조 설계](docs/ARCHITECTURE.md) · [리팩토링 설계](docs/DESIGN.md)
 
 ## Google OAuth 클라이언트
 
@@ -147,3 +147,5 @@ git submodule update --init third_party/openconnect
 - **VPN**: Helper 안의 OpenConnect 라이브러리
   - macOS: Helper에 포함
   - Windows: Helper 옆 DLL
+
+구성 요소와 역할은 [구조 설계](docs/ARCHITECTURE.md)를 보세요.
