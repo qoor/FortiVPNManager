@@ -213,13 +213,11 @@
   - 대상: `app_internal`, `helper_internal`
 
 # 9. 하네스와 문서의 재검토 대상
-- `.claude/rules/ui.md`의 설치 화면 파일 경로: 파일을 새 `packaging` 구조로 옮길 때 변경
 - 재구현과 맞지 않아 제거한 하네스 항목: 필요가 확인되면 다시 추가
   - 제거 전 내용: main 브랜치의 `.claude`, `CLAUDE.md`
-- `CLAUDE.local.md`의 기존 crate 이름과 스크립트 예시: 새 시험 실행 파일이 생길 때 수정
+- `docs/ai/*.local.md`의 기존 crate 이름과 스크립트 예시: 새 시험 실행 파일이 생길 때 수정
 - Helper 서비스 등록 주체 변경: 앱에서 설치 패키지로
   - 관련 결정과 제약 재검토 필요
-- `docs/DESIGN.md`: 갱신과 참조 금지 문서
 - 스크립트의 경로: `Makefile`, `scripts`, `packaging`의 스크립트가 가리키는 기존 디렉토리 변경 필요
 
 # 10. 설계 단계에서 확인된 진행 기준

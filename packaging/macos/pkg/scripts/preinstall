@@ -3,7 +3,7 @@
 # quit the app (must-close in Distribution.xml); a copy still running, as after a command-line install,
 # is ended now, in every user's session. Ending it ends the VPN run as a force quit does: the Helper
 # stops the client and restores the routes. The old Helper exits by itself once its binary is replaced
-# and it is idle. The app is not opened again afterwards (docs/DESIGN.md §5.8).
+# and it is idle. The app is not opened again afterwards.
 app=/Applications/FortiVPNManager.app/Contents/MacOS/FortiVPNManager
 
 running() {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The macOS installer: the app in /Applications, for Apple Silicon and macOS 15 or later, as the app is
-  built (docs/DESIGN.md §5.8). build-pkg.sh puts the app's version in place of the version
+  built. build-pkg.sh puts the app's version in place of the version
   placeholder (an at sign, VERSION, an at sign).
 -->
 <installer-gui-script minSpecVersion="2">

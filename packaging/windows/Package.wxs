@@ -12,7 +12,7 @@
            Language="!(loc.ProductLanguage)" Scope="perMachine">
     <!-- The old version is removed inside the same transaction, so a failed upgrade puts it back. It is
          found in whichever language it was installed. Another build of the same version replaces the
-         installed one too, as the version changes only for a release (docs/DESIGN.md §5.7). -->
+         installed one too, as the version changes only for a release. -->
     <MajorUpgrade Schedule="afterInstallInitialize" IgnoreLanguage="yes" AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="!(loc.NewerInstalled)" />
     <MediaTemplate EmbedCab="yes" />

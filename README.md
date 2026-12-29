@@ -21,7 +21,7 @@ An app that keeps a FortiGate SSL VPN connected by reconnecting automatically.
 - **Settings**: A YAML settings file
 - **Account management**: Credentials kept safely in the OS credential store (macOS Keychain / Windows Credential Manager)
 
-Documents (Korean): [Architecture](docs/ARCHITECTURE.md) · [Refactoring design](docs/DESIGN.md)
+Documents (Korean): [Architecture](docs/ARCHITECTURE.md)
 
 ## Google OAuth client
 

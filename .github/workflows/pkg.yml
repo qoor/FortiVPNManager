@@ -1,6 +1,6 @@
 name: pkg
 
-# Builds the macOS installer package with make pkg (docs/DESIGN.md §4.4). CI builds it on every push
+# Builds the macOS installer package with make pkg. CI builds it on every push
 # without a signing key, signed ad hoc, to keep the packaging working; such a package cannot register
 # the Helper and is not uploaded. The release workflow builds it signed with the Personal Team
 # certificate from the repository secrets and uploads it as the artifact "pkg".

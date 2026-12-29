@@ -5,7 +5,7 @@ SCHEME       := FortiVPNManager
 DERIVED      := .build/xcode
 CONFIG       ?= Debug
 BUILD_NUMBER := $(shell date +%Y%m%d%H%M%S)
-# The app's version, the same on every platform (docs/DESIGN.md §4.4).
+# The app's version, the same on every platform.
 VERSION      := $(shell cat VERSION)
 # Signing settings added to the build. Without them the Apple account in Xcode signs automatically;
 # CI and CD, which have no account, pass their own (.github/workflows/pkg.yml).

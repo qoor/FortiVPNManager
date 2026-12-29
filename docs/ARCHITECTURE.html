@@ -250,6 +250,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
         <tr><td class="group">묶음</td><td>crate</td><td><code>lib.rs</code></td><td>연결 관리, 프로토콜 관리, 서비스 관리</td></tr>
         <tr><td class="group">헤더</td><td>모듈</td><td><code>mod.rs</code></td><td>헤더의 총괄 구현체</td></tr>
         <tr><td class="group">세부 기능</td><td>모듈 파일</td><td>없음</td><td>총괄 구현체가 쓰는 기능</td></tr>
+        <tr><td class="group">OS별 세부 기능</td><td>디렉토리</td><td><code>mod.rs</code></td><td>OS마다 구현이 다른 세부 기능의 묶음</td></tr>
       </tbody>
     </table>
   </div>
@@ -258,7 +259,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
       <thead><tr><th>묶음</th><th>다루는 대상</th></tr></thead>
       <tbody>
         <tr><td class="group">연결 관리</td><td>VPN 연결</td></tr>
-        <tr><td class="group">프로토콜 관리</td><td>앱과 Helper 사이 통신의 구현체, 메인 서비스 메시지</td></tr>
+        <tr><td class="group">프로토콜 관리</td><td>앱과 Helper 사이 통신의 구현체, 메인 서비스 메시지, UI와 메인 서비스 사이 메시지</td></tr>
         <tr><td class="group">서비스 관리</td><td>서비스로 실행되는 프로그램 자신</td></tr>
       </tbody>
     </table>
@@ -269,7 +270,15 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
     <li>서비스 관리, 헤더, 로그 관리, UI, UI의 세 기능에 적용합니다.</li>
     <li>서비스 관리의 총괄 구현체가 메인 서비스입니다.</li>
     <li>세부 기능은 헤더 디렉토리 안에 모듈 파일로 추가합니다.</li>
-    <li>기능은 서로를 참조하지 않습니다. 의존이 필요해지면 사용자 검토를 요청합니다.</li>
+    <li>기능은 서로를 참조하지 않습니다.</li>
+  </ul>
+  <h3>OS별 세부 기능</h3>
+  <ul>
+    <li>OS마다 구현이 다른 세부 기능은 쓰는 모듈 아래 디렉토리로 추가합니다.</li>
+    <li>Rust trait으로 묶고, 그 세부 기능을 쓰는 타입에 구현합니다.</li>
+    <li>OS별 구현은 <code>macos</code>·<code>windows</code> 디렉토리 아래 같은 이름의 모듈 파일에 둡니다.</li>
+    <li>세부 기능을 쓰는 쪽의 처리 흐름은 두 OS가 한 벌입니다. 제품 코드의 함수·타입·use를 OS로 나누는 곳은 OS별 세부 기능 디렉토리의 <code>mod.rs</code>뿐입니다.</li>
+    <li>한쪽 OS에서 할 일이 없는 세부 기능은 내용 없이 구현합니다.</li>
   </ul>
   <h3>기능의 실행과 전달</h3>
   <ul>
@@ -279,7 +288,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
     <li>메시지와 작업은 처리에 필요한 내용을 모두 담은 요청 단위입니다.</li>
     <li>메인 서비스는 메시지 종류별 고정 규칙으로 전달하고, 판정하지 않습니다.</li>
     <li>시각에 따른 작업은 해당 기능이 수행합니다.</li>
-    <li>로그 관리는 메인 서비스를 거치지 않고 호출합니다.</li>
+    <li>로그 관리는 메인 서비스를 거치지 않고 호출합니다. 앱으로 보낼 로그 줄은 메인 서비스 메시지로 전달합니다.</li>
   </ul>
   <h3>단계의 예외</h3>
   <ul>
@@ -296,11 +305,19 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
       <h3>Helper</h3>
       <ol>
         <li>main 진입<span>system/helper</span></li>
-        <li style="--d:1">메인 서비스 생성과 준비<span>system/service</span></li>
-        <li style="--d:2">기능 생성과 준비</li>
-        <li style="--d:2">기능별 스레드 실행</li>
-        <li style="--d:1">메인 루프</li>
-        <li style="--d:1">기능 중지</li>
+        <li style="--d:1">내부 오류 처리 등록</li>
+        <li style="--d:1">메인 서비스 생성<span>system/service</span></li>
+        <li style="--d:1">서비스 실행<span>system/service</span></li>
+        <li style="--d:2">서비스 진입</li>
+        <li style="--d:2">중지 알림 연결</li>
+        <li style="--d:2">상태 보고: 시작 중</li>
+        <li style="--d:2">메인 서비스 준비</li>
+        <li style="--d:3">기능 생성과 준비</li>
+        <li style="--d:3">기능별 스레드 실행</li>
+        <li style="--d:2">상태 보고: 실행 중</li>
+        <li style="--d:2">메인 루프</li>
+        <li style="--d:2">기능 중지</li>
+        <li style="--d:2">상태 보고: 중지</li>
         <li>main 종료</li>
       </ol>
     </div>
@@ -321,7 +338,9 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
     </div>
   </div>
   <ul>
-    <li>진입점은 메인 서비스 생성과 종료만 맡습니다.</li>
+    <li>진입점은 메인 서비스 생성과 종료만 맡습니다. Helper 진입점은 내부 오류 처리를 등록하고 메인 서비스의 서비스 실행을 호출합니다.</li>
+    <li>Helper의 서비스 실행은 메인 서비스가 맡습니다. 서비스 진입, 중지 알림 연결, 상태 보고, 재시작용 프로세스 종료는 OS별 세부 기능입니다.</li>
+    <li>Helper의 내부 오류 처리는 메인 서비스의 서비스 재시작을 호출합니다.</li>
     <li>메인 서비스는 기능을 만들어 실행하고, 기능 사이 메시지를 전달하며, 서비스 시작과 종료의 경계가 됩니다.</li>
     <li>메인 루프는 메시지가 들어오면 전달하고, 그 밖에는 기다립니다.</li>
     <li>앱 진입점의 Rust 통로는 메인 서비스 시작·종료 호출과, UI와 메인 서비스 사이의 통로를 맡습니다.</li>
@@ -340,7 +359,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
         <tr><td class="group" rowspan="2">연결 관리</td><td rowspan="2"><code>connection</code></td><td class="nowrap">VPN 연결 관리</td><td><code>vpn</code></td><td>VPN 멀티 세션 관리 기능, VPN 세션 연결 관리 기능</td></tr>
         <tr><td class="nowrap">네트워크 관리</td><td><code>network</code></td><td>VPN 터널 설정 기능, 예외 경로 관리 기능, 네트워크 상태 관리 기능</td></tr>
         <tr><td class="group">프로토콜 관리</td><td><code>protocol</code></td><td class="nowrap">앱 연동 관리</td><td><code>app_link</code></td><td>앱 요청 채널 관리 기능, Helper 전파 채널 관리 기능, Helper 로그 채널 관리 기능, 앱 요청 분석 기능</td></tr>
-        <tr><td class="group">묶음 밖</td><td><code>log</code></td><td class="nowrap">로그 관리</td><td><code>lib.rs</code></td><td>VPN 로그 기록 기능, Helper 로그 기록 기능, 시스템 로그 기록 기능</td></tr>
+        <tr><td class="group">묶음 밖</td><td><code>log</code></td><td class="nowrap">로그 관리</td><td><code>lib.rs</code></td><td>VPN 로그 기록 기능, Helper 로그 기록 기능, 시스템 로그 기록 기능, 로그 보관 기능</td></tr>
       </tbody>
     </table>
   </div>
@@ -364,7 +383,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
         <tr><td class="nowrap">연결 정책 관리</td><td><code>policy</code></td><td>연결 스케줄 관리 기능, 유휴 상태 관리 기능</td></tr>
         <tr><td class="nowrap">인증 관리</td><td><code>auth</code></td><td>VPN 계정 관리 기능, MFA(OTP) 인증 기능</td></tr>
         <tr><td class="group">프로토콜 관리</td><td><code>protocol</code></td><td class="nowrap">Helper 연동 관리</td><td><code>helper_link</code></td><td>앱 요청 채널 관리 기능, Helper 전파 채널 관리 기능, Helper 로그 채널 관리 기능, Helper 서비스 관리 기능</td></tr>
-        <tr><td class="group" rowspan="2">묶음 밖</td><td><code>log</code></td><td class="nowrap">로그 관리</td><td><code>lib.rs</code></td><td>VPN 로그 기록 기능, 앱 로그 기록 기능, 시스템 로그 기록 기능</td></tr>
+        <tr><td class="group" rowspan="2">묶음 밖</td><td><code>log</code></td><td class="nowrap">로그 관리</td><td><code>lib.rs</code></td><td>VPN 로그 기록 기능, 앱 로그 기록 기능, 시스템 로그 기록 기능, 로그 보관 기능</td></tr>
         <tr><td><code>ui</code></td><td class="nowrap">UI</td><td>OS별 디렉토리</td><td>메뉴바(트레이) 기능, 설정창 기능, 알림 기능</td></tr>
       </tbody>
     </table>
@@ -374,6 +393,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
     <li><code>app</code>은 Rust 통로, Swift main, C# main으로 이루어집니다.</li>
     <li>진입 코드만 두고, 화면 구성은 두지 않습니다.</li>
     <li>메인 서비스 메시지는 <code>protocol</code>의 <code>service</code> 모듈에 있습니다.</li>
+    <li>UI와 메인 서비스 사이 메시지는 <code>protocol</code>의 <code>ui</code> 모듈에 있습니다.</li>
   </ul>
   <h3>Helper 서비스 준비</h3>
   <div class="scroll">
@@ -383,7 +403,6 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
         <tr><td>서비스 등록과 자동 시작 설정</td><td>설치 패키지</td></tr>
         <tr><td>앱 실행 시 Helper 기동</td><td>Helper 연동 관리</td></tr>
         <tr><td>기동을 부르는 시점</td><td>VPN 앱 서비스</td></tr>
-        <tr><td>승인 대기 중 기동 재시도</td><td>Helper 연동 관리</td></tr>
       </tbody>
     </table>
   </div>
@@ -404,9 +423,11 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
     <table>
       <thead><tr><th>crate</th><th>디렉토리</th><th>모듈</th><th>내용</th></tr></thead>
       <tbody>
-        <tr><td class="group" rowspan="3">공용 기반</td><td rowspan="3"><code>base</code></td><td><code>constants</code></td><td>공유 상수</td></tr>
+        <tr><td class="group" rowspan="4">공용 기반</td><td rowspan="4"><code>base</code></td><td><code>constants</code></td><td>공유 상수</td></tr>
         <tr><td><code>validation</code></td><td>유효성 검사</td></tr>
         <tr><td><code>protocol</code></td><td>앱과 Helper 사이 통신 메시지 구조</td></tr>
+        <tr><td><code>log</code></td><td>로그 폴더 구조</td></tr>
+        <tr><td class="group">공용 I/O</td><td><code>io</code></td><td><code>lib.rs</code></td><td>I/O 이벤트 처리</td></tr>
         <tr><td class="group" rowspan="2">OS API</td><td rowspan="2"><code>os-api</code></td><td><code>macos</code></td><td>macOS API</td></tr>
         <tr><td><code>windows</code></td><td>Windows API</td></tr>
       </tbody>
@@ -415,6 +436,10 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
   <ul>
     <li>프로토콜 구조는 <code>common/base</code>의 <code>protocol</code>에 둡니다.</li>
     <li>프로토콜 구현체는 두 영역의 <code>protocol</code> crate가 클라이언트 또는 서버 역할로 갖습니다.</li>
+    <li>OS API는 OS가 제공하는 unsafe API를 safe로 노출하는 일만 합니다. 함수 하나는 OS 호출 하나 또는 등록·해제 한 쌍이고, 두 OS 모듈의 구성은 OS별 API에 따라 다릅니다.</li>
+    <li>OS API는 OS별 세부 기능의 OS별 구현이 씁니다. unsafe가 필요 없는 OS 사용은 OS API를 거치지 않습니다.</li>
+    <li>채널의 OS별 기술은 공용 I/O의 <code>transport</code>에 있습니다. macOS는 XPC, Windows는 named pipe입니다.</li>
+    <li>공용 I/O는 I/O 이벤트 루프, 송신 대기열, 백프레셔를 맡고, OS에 의존하는 부분은 <code>transport</code>뿐입니다.</li>
   </ul>
 </section>
 
@@ -429,6 +454,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
   <ul>
     <li>번호는 <code>docs/FEATURES.md</code>의 헤더 번호입니다.</li>
     <li>헤더 아래 들여 쓴 이름은 <code>docs/FEATURES.md</code>의 기능 항목이고, 해당 헤더의 총괄 구현체에 놓입니다.</li>
+    <li><code>OS별 세부 기능:</code> 줄은 2절의 OS별 세부 기능 디렉토리입니다.</li>
   </ul>
 <pre class="tree"><span class="etc">Cargo.toml</span>                       <span class="n">Rust workspace</span>
 <span class="etc">project.yml</span>                      <span class="n">Xcode 프로젝트 정의</span>
@@ -441,12 +467,15 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
   service/                       <span class="n">서비스 관리</span>
     src/
       lib.rs                     <span class="n">메인 서비스: VPN Helper 서비스</span>
+      lifecycle/                 <span class="n">OS별 세부 기능: 서비스 실행과 재시작</span>
       operation_state/mod.rs     <span class="n">4. Helper 운영 상태 관리</span>
                                    <span class="f">운영 상태 확인 기능</span>
                                    <span class="f">운영 상태 저장 기능</span>
+        record_storage/          <span class="n">OS별 세부 기능: 운영 상태 기록 보관</span>
       update/mod.rs              <span class="n">6. 업데이트 관리</span>
                                    <span class="f">업데이트 준비 기능</span>
                                    <span class="f">업데이트 설치 기능</span>
+        installer/               <span class="n">OS별 세부 기능: 업데이트 보관과 설치</span>
   connection/                    <span class="n">연결 관리</span>
     src/
       lib.rs
@@ -457,6 +486,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
                                    <span class="f">VPN 터널 설정 기능</span>
                                    <span class="f">예외 경로 관리 기능</span>
                                    <span class="f">네트워크 상태 관리 기능</span>
+        configuration/           <span class="n">OS별 세부 기능: 네트워크 설정과 감시</span>
   protocol/                      <span class="n">프로토콜 관리</span>
     src/
       lib.rs
@@ -471,7 +501,12 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
       lib.rs                       <span class="f">VPN 로그 기록 기능</span>
                                    <span class="f">Helper 로그 기록 기능</span>
                                    <span class="f">시스템 로그 기록 기능</span>
+                                   <span class="f">로그 보관 기능</span>
+      destination/               <span class="n">OS별 세부 기능: 로그 기록 위치</span>
   openconnect/                   <span class="n">OpenConnect 바인딩</span>
+    src/
+      tunnel_device/             <span class="n">OS별 세부 기능: 터널 장치</span>
+      command_channel/           <span class="n">OS별 세부 기능: 세션 명령 전달</span>
 
 <span class="usr">user/</span>                            <span class="n">사용자 영역 (앱)</span>
   app/                           <span class="n">진입점</span>
@@ -486,6 +521,9 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
                                    <span class="f">설정 로드 기능 (외부)</span>
                                    <span class="f">설정 저장 기능</span>
                                    <span class="f">앱 상태 유지 기능</span>
+        storage/                 <span class="n">OS별 세부 기능: 설정 파일 위치와 권한</span>
+        login_item/              <span class="n">OS별 세부 기능: 로그인 시 열기</span>
+        migration/               <span class="n">OS별 세부 기능: 기존 VPN client 설정 읽기</span>
       update/mod.rs              <span class="n">6. 업데이트 관리</span>
                                    <span class="f">업데이트 확인 기능</span>
                                    <span class="f">업데이트 수행 기능</span>
@@ -497,9 +535,12 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
       policy/mod.rs              <span class="n">7. 연결 정책 관리</span>
                                    <span class="f">연결 스케줄 관리 기능</span>
                                    <span class="f">유휴 상태 관리 기능</span>
+        device/                  <span class="n">OS별 세부 기능: 기기 사용 감시</span>
       auth/mod.rs                <span class="n">4. 인증 관리</span>
                                    <span class="f">VPN 계정 관리 기능</span>
                                    <span class="f">MFA(OTP) 인증 기능</span>
+        secret_store/            <span class="n">OS별 세부 기능: 비밀값 보관</span>
+        browser/                 <span class="n">OS별 세부 기능: 기본 브라우저 열기</span>
   protocol/                      <span class="n">프로토콜 관리</span>
     src/
       lib.rs
@@ -508,12 +549,16 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
                                    <span class="f">Helper 전파 채널 관리 기능</span>
                                    <span class="f">Helper 로그 채널 관리 기능</span>
                                    <span class="f">Helper 서비스 관리 기능</span>
+        helper_service/          <span class="n">OS별 세부 기능: Helper 서비스 기동</span>
       service/mod.rs             <span class="n">메인 서비스 메시지</span>
+      ui/mod.rs                  <span class="n">UI와 메인 서비스 사이 메시지</span>
   log/                           <span class="n">8. 로그 관리</span>
     src/
       lib.rs                       <span class="f">VPN 로그 기록 기능</span>
                                    <span class="f">앱 로그 기록 기능</span>
                                    <span class="f">시스템 로그 기록 기능</span>
+                                   <span class="f">로그 보관 기능</span>
+      destination/               <span class="n">OS별 세부 기능: 로그 기록 위치</span>
   ui/                            <span class="n">5. UI</span>
     macos/
       AppUI.swift                <span class="n">UI</span>
@@ -542,6 +587,12 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
       constants/mod.rs           <span class="n">공유 상수</span>
       validation/mod.rs          <span class="n">유효성 검사</span>
       protocol/mod.rs            <span class="n">통신 메시지 구조</span>
+      log/mod.rs                 <span class="n">로그 폴더 구조</span>
+        storage/                 <span class="n">OS별 세부 기능: 로그 파일 보관</span>
+  io/                            <span class="n">공용 I/O</span>
+    src/
+      lib.rs                     <span class="n">I/O 이벤트 처리</span>
+      transport/                 <span class="n">OS별 세부 기능: 채널 연결 수단</span>
   os-api/                        <span class="n">OS API</span>
     src/
       lib.rs
@@ -578,7 +629,8 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
         <tr><td><code>fvm-user-connection</code></td><td><code>user/connection</code></td><td>라이브러리</td></tr>
         <tr><td><code>fvm-user-protocol</code></td><td><code>user/protocol</code></td><td>라이브러리</td></tr>
         <tr><td><code>fvm-user-log</code></td><td><code>user/log</code></td><td>라이브러리</td></tr>
-        <tr><td rowspan="2"><span class="tag com">공용</span></td><td><code>fvm-common-base</code></td><td><code>common/base</code></td><td>라이브러리</td></tr>
+        <tr><td rowspan="3"><span class="tag com">공용</span></td><td><code>fvm-common-base</code></td><td><code>common/base</code></td><td>라이브러리</td></tr>
+        <tr><td><code>fvm-common-io</code></td><td><code>common/io</code></td><td>라이브러리</td></tr>
         <tr><td><code>fvm-common-os-api</code></td><td><code>common/os-api</code></td><td>라이브러리</td></tr>
       </tbody>
     </table>
@@ -586,8 +638,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
   <ul>
     <li>이름 규칙은 <code>fvm-영역-디렉토리</code>입니다.</li>
     <li>crate 안은 Cargo 표준 배치인 <code>src/</code>를 씁니다.</li>
-    <li>crate끼리는 서로 의존할 수 없습니다.</li>
-    <li>묶음 사이에 의존이 필요해지면 사용자 검토를 요청합니다.</li>
+    <li>crate 사이에 순환 의존을 둘 수 없습니다.</li>
   </ul>
 </section>
 
@@ -636,14 +687,7 @@ footer { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--li
   <h2>10. 구현 단계 결정 항목</h2>
   <ul>
     <li>헤더 안 세부 모듈의 수와 이름</li>
-    <li>OS API의 OS별 모듈을 쓰는 쪽에 내주는 방식</li>
-    <li>macOS의 Helper 기동 호출을 Rust에서 수행할 수 있는지 확인</li>
     <li>최상위 C# 프로젝트의 중간 산출물 분리</li>
-    <li>기능 실행 함수의 비동기 전환 여부</li>
-    <li>Rust 통로와 Swift·C# 사이의 호출 형식</li>
-    <li>기능 중지의 순서와 시간 제한, 서비스 중지 때의 터널 설정 원복 포함</li>
-    <li>기능 준비 실패의 처리</li>
-    <li>로그 채널 송신의 실행 위치</li>
   </ul>
 </section>
 

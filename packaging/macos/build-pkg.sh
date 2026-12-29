@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds the macOS installer package from a Release build of the app, versioned by the app's own
 # version: a component package that puts the app in /Applications only, inside a product package
-# with the install checks, the welcome text and the close-the-app step (pkg/Distribution.xml,
-# docs/DESIGN.md §5.8). The package is not signed, as that needs a paid Developer ID Installer
+# with the install checks, the welcome text and the close-the-app step (pkg/Distribution.xml).
+# The package is not signed, as that needs a paid Developer ID Installer
 # certificate; the app inside keeps its own signature. Prints the package's path.
 # Usage: build-pkg.sh <app> <output folder>
 set -eu

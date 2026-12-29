@@ -21,8 +21,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $out = Join-Path $root '.build\windows\FortiVPNManager'
 $msiBuild = Join-Path $root '.build\windows\msi'
-# The app's version, which the app and the installer carry and which names the installer
-# (docs\DESIGN.md 4.4).
+# The app's version, which the app and the installer carry and which names the installer.
 $version = (Get-Content (Join-Path $root 'VERSION') -TotalCount 1).Trim()
 
 function Invoke-Dotnet([string[]] $arguments) {
