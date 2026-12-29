@@ -7,9 +7,8 @@ use fvm_user_protocol::service::{
 use super::gmail_api::ApiError;
 use super::oauth::TokenError;
 
-/// How long an OTP stays valid from when the gateway asked for it
-/// (`docs/ai/domain_knowledge/user/auth.md`); also how long a Google request may take outside an
-/// OTP wait.
+/// How long an OTP stays valid from when the gateway asked for it; also how long a Google request
+/// may take outside an OTP wait.
 pub(super) const OTP_VALIDITY: Duration = Duration::from_secs(60);
 /// How often the mailbox is checked while an OTP is waited for.
 pub(super) const CHECK_INTERVAL: Duration = Duration::from_millis(500);
